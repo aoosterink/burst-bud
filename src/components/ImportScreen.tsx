@@ -288,8 +288,7 @@ export function ImportScreen({ onOpen, resume }: Props) {
             type="file"
             hidden
             multiple
-            // @ts-expect-error non-standard but universally supported
-            webkitdirectory=""
+            {...{ webkitdirectory: '' } /* non-standard but universally supported */}
             onChange={async (e) => {
               if (!e.target.files?.length) return;
               setError(null);

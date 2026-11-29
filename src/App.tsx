@@ -69,10 +69,14 @@ export default function App() {
     if (booted.current) return; // StrictMode runs effects twice in dev
     booted.current = true;
     (async () => {
-      const s = await loadSession();
-      setLastSession(s);
-      if (s && (s.source === 'opfs' || (s.handle && (await handlePermission(s.handle)) === 'granted'))) {
-        if (await reopen(s, false)) return;
+      try {
+        const s = await loadSession();
+        setLastSession(s);
+        if (s && (s.source === 'opfs' || (s.handle && (await handlePermission(s.handle)) === 'granted'))) {
+          if (await reopen(s, false)) return;
+        }
+      } catch (e) {
+        console.warn('[burst] boot failed, showing import', e);
       }
       setPhase('import');
     })();

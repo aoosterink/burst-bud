@@ -34,6 +34,19 @@ function db(): Promise<IDBDatabase> {
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
+    // Another tab holding an older connection can stall the open forever.
+    req.onblocked = () => reject(new Error('IndexedDB open blocked'));
+  });
+}
+
+/** Rejects when a browser storage call never answers, so boot can't hang on it. */
+export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`${what} timed out after ${ms}ms`)), ms);
+    p.then(
+      (v) => (clearTimeout(t), resolve(v)),
+      (e) => (clearTimeout(t), reject(e)),
+    );
   });
 }
 
@@ -48,8 +61,9 @@ async function kv<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
 
 export async function loadSession(): Promise<SavedSession | null> {
   try {
-    return (await kv<SavedSession | undefined>('readonly', (s) => s.get(KEY))) ?? null;
-  } catch {
+    return (await withTimeout(kv<SavedSession | undefined>('readonly', (s) => s.get(KEY)), 4000, 'Loading the last session')) ?? null;
+  } catch (e) {
+    console.warn('[burst] could not load the last session', e);
     return null;
   }
 }
@@ -112,10 +126,11 @@ type PermHandle = FileSystemDirectoryHandle & {
 export async function handlePermission(h: FileSystemDirectoryHandle, request = false): Promise<PermissionState> {
   const ph = h as PermHandle;
   try {
-    const q = await ph.queryPermission({ mode: 'read' });
+    const q = await withTimeout(ph.queryPermission({ mode: 'read' }), 4000, 'Checking folder permission');
     if (q === 'granted' || !request) return q;
     return await ph.requestPermission({ mode: 'read' });
-  } catch {
+  } catch (e) {
+    console.warn('[burst] folder permission check failed', e);
     return 'denied';
   }
 }
