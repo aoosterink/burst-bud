@@ -10,6 +10,7 @@ import {
   type ScannedFile,
 } from '../lib/scan';
 import type { MediaItem } from '../lib/types';
+import { ThemeToggle } from './ThemeToggle';
 import type { Shoot } from '../lib/store';
 import { plural, shortDate } from '../lib/format';
 import type { SavedSession } from '../lib/session';
@@ -207,6 +208,7 @@ export function ImportScreen({ onOpen, resume }: Props) {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
+      <ThemeToggle className="icon-btn import-theme" />
       <div className="drop-veil" aria-hidden>
         <span>Drop the folder to import</span>
       </div>

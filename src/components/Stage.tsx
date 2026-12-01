@@ -65,7 +65,8 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
   // photo's shape is known, keep the last one so the frame doesn't jump while scrubbing.
   const [lastAspect, setLastAspect] = useState(() => aspectOf(current.id) ?? 1.5);
   const aspect = Math.max(0.4, Math.min(3, aspectOf(current.id) ?? lastAspect));
-  const STRIP_H = n > 1 ? 56 : 0;
+  // Always leave room for the frame strip, so a one-photo group sits at the same size and height as a burst.
+  const STRIP_H = 56;
   const HEAD_H = 52;
   // Enough room either side for the frame slivers and the neighbouring bursts.
   const minSide = Math.max(130, Math.min(300, W * 0.12));

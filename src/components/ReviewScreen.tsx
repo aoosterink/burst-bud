@@ -9,6 +9,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { SaveDialog } from './SaveDialog';
 import { ShortcutsOverlay } from './ShortcutsOverlay';
 import { useShortcutsKey } from '../lib/useShortcutsKey';
+import { ThemeToggle } from './ThemeToggle';
 import { canSavePicks } from '../lib/savePicks';
 
 type View = 'timeline' | 'overview';
@@ -354,6 +355,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
     <div className={`review${focusMode ? ' focus' : ''}`}>
       {focusMode && (
         <div className="focus-bar" role="toolbar" aria-label="Focus mode">
+          <ThemeToggle />
           <button className="icon-btn" onClick={() => setShortcutsOpen(true)} title="Keyboard shortcuts (/)" aria-label="Keyboard shortcuts">
             <ShortcutsIcon />
           </button>
@@ -443,6 +445,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
             <span className="exit-label">Exit</span>
           </button>
           <div className="icon-group">
+            <ThemeToggle />
             <button className="icon-btn" onClick={() => setShortcutsOpen(true)} title="Keyboard shortcuts (tap / to open, hold / to peek)" aria-label="Keyboard shortcuts">
               <ShortcutsIcon />
             </button>

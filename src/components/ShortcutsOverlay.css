@@ -1,13 +1,13 @@
 /* ---------- overlay ---------- */
 .sc-backdrop {
   position: fixed; inset: 0; z-index: 200; display: grid; place-items: start center; padding-top: 9vh;
-  background: rgb(3 6 10 / 0.62); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  background: var(--scrim); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
   animation: fade-in 160ms var(--ease-out) both;
 }
 .sc-panel {
   width: min(940px, calc(100vw - 48px)); max-height: 82vh; overflow: hidden; outline: none;
   display: flex; flex-direction: column; border-radius: 16px;
-  background: #121c28; box-shadow: 0 30px 90px rgb(0 0 0 / 0.6), inset 0 0 0 1px #2a3a4e;
+  background: var(--dialog); box-shadow: var(--shadow-lg), inset 0 0 0 1px var(--line-strong);
   animation: dialog-in 200ms var(--ease-out) both;
 }
 .sc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 22px 26px 14px; }
@@ -15,7 +15,7 @@
 .sc-head kbd, .sc-keys kbd {
   display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; margin: 0;
   border-radius: 6px; background: var(--btn); color: var(--text); opacity: 1;
-  font: 600 11px/1 Inter, sans-serif; box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.35), inset 0 0 0 1px #2c3a4c;
+  font: 600 11px/1 Inter, sans-serif; box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.35), inset 0 0 0 1px var(--line-strong);
 }
 .sc-head kbd { height: 20px; min-width: 20px; font-size: 10px; margin: 0 2px; }
 .sc-body { display: grid; grid-template-columns: 360px 1fr; min-height: 0; flex: 1; border-top: 1px solid var(--line); }
@@ -54,10 +54,10 @@
 @keyframes mini-in-right { from { opacity: 0; transform: translateX(70px); } }
 @keyframes mini-in-left { from { opacity: 0; transform: translateX(-70px); } }
 
-.mini-head { position: absolute; top: 18px; left: calc(50% - var(--pw) / 2); font-size: 10px; font-weight: 600; letter-spacing: 0.06em; color: var(--accent); }
+.mini-head { position: absolute; top: 18px; left: calc(50% - var(--pw) / 2); font-size: 10px; font-weight: 600; letter-spacing: 0.06em; color: var(--accent-fg); }
 
 .mini-photo, .mini-sliver, .mini-thumb, .mini-cell {
-  position: absolute; display: block; background-color: #152030; background-size: cover; background-position: center;
+  position: absolute; display: block; background-color: var(--ph); background-size: cover; background-position: center;
   border-radius: 3px;
   transition: translate 900ms var(--ease-in), opacity 800ms var(--ease-in), outline-color 300ms var(--ease-out), box-shadow 300ms var(--ease-out);
 }
@@ -114,16 +114,16 @@
 /* Keycap, toast, help */
 .mini-toast {
   position: absolute; top: 12px; right: 12px; z-index: 30; padding: 6px 10px; border-radius: 6px;
-  background: #1e2b3b; font-size: 10.5px; font-weight: 500; animation: rise 400ms var(--ease-out) both;
+  background: var(--toast-quiet); font-size: 10.5px; font-weight: 500; animation: rise 400ms var(--ease-out) both;
 }
 .mini-help {
   position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-  background: rgb(10 16 24 / 0.82); padding: 30px; text-align: center; font-size: 13px; color: var(--muted);
+  background: rgb(var(--bg-rgb) / 0.82); padding: 30px; text-align: center; font-size: 13px; color: var(--muted);
 }
 .mini-help kbd { font: 600 28px/1 Inter, sans-serif; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 12px; background: var(--accent); color: var(--accent-ink); opacity: 1; margin: 0; }
 
 /* Header button */
-.btn.shortcuts kbd { background: rgb(255 255 255 / 0.07); }
+.btn.shortcuts kbd { background: rgb(var(--tint) / 0.07); }
 
 @media (prefers-reduced-motion: reduce) {
   .mini *, .sc-backdrop, .sc-panel { transition: none !important; animation: none !important; }
@@ -157,8 +157,8 @@
   position: absolute; left: 0; right: 0; z-index: 25; display: flex; align-items: center; gap: 6px; padding: 0 12px;
   transition: transform 600ms var(--ease-out), opacity 500ms var(--ease-out);
 }
-.mini-browser { top: 0; height: 18px; background: #1c2633; }
-.mini-browser i { width: 6px; height: 6px; border-radius: 50%; background: #3a4a5e; }
+.mini-browser { top: 0; height: 18px; background: var(--mini-chrome); }
+.mini-browser i { width: 6px; height: 6px; border-radius: 50%; background: var(--mini-dot); }
 .mini-topbar { top: 18px; height: 22px; border-bottom: 1px solid var(--line); background: var(--bg); }
 .mini-topbar b { width: 38px; height: 6px; border-radius: 2px; background: var(--text); opacity: 0.8; }
 .mini-topbar span { width: 26px; height: 8px; border-radius: 2px; background: var(--btn); }
