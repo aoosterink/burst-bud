@@ -50,7 +50,24 @@ export async function buildZip(part: SavePlanEntry[], folder: string, onProgress
   return new Blob([blob], { type: 'application/zip' });
 }
 
+// The last ZIP handed to the browser. Its object URL keeps the whole ZIP (up to 1.8 GB)
+// alive, and the browser caps how much blob data a page may hold, so a second part built
+// while the first is still referenced can fail with "Failed to fetch".
+let lastDownload: { url: string; timer: ReturnType<typeof setTimeout> } | null = null;
+
+/**
+ * Free the previous ZIP. Call before building the next one: by then its download has long
+ * started, and the browser keeps its own reference for the download itself.
+ */
+export function releaseLastDownload() {
+  if (!lastDownload) return;
+  clearTimeout(lastDownload.timer);
+  URL.revokeObjectURL(lastDownload.url);
+  lastDownload = null;
+}
+
 export function downloadBlob(blob: Blob, filename: string) {
+  releaseLastDownload();
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -59,5 +76,5 @@ export function downloadBlob(blob: Blob, filename: string) {
   a.click();
   a.remove();
   // Give the browser time to start reading the blob before releasing it.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  lastDownload = { url, timer: setTimeout(releaseLastDownload, 60_000) };
 }

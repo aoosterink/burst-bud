@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import './SaveDialog.css';
 import type { MediaItem } from '../lib/types';
 import { canSavePicks, formatBytes, pickDestination, planSave, savePicks, type SaveProgress } from '../lib/savePicks';
-import { buildZip, downloadBlob, splitParts, zipSize } from '../lib/zipPicks';
+import { buildZip, downloadBlob, releaseLastDownload, splitParts, zipSize } from '../lib/zipPicks';
 import { plural } from '../lib/format';
 import { SOURCE_URL } from '../lib/links';
 
@@ -75,12 +75,19 @@ export function SaveDialog({ shootName, kept, startIn, onClose }: Props) {
   // ---------- Safari / Firefox: download a ZIP part ----------
   async function downloadPart(i: number) {
     const before = phase.kind === 'zipped' ? phase.downloaded : [];
+    releaseLastDownload();
     try {
       const blob = await buildZip(parts[i], zipFolder, (done, total) => setPhase({ kind: 'zipping', part: i, done, total }));
       downloadBlob(blob, zipName(i));
       setPhase({ kind: 'zipped', downloaded: [...new Set([...before, i])] });
     } catch (e) {
-      setPhase({ kind: 'zipped', downloaded: before, error: `Couldn't build the ZIP: ${(e as Error).message}` });
+      console.error(e);
+      // Usually the browser refusing to hold another large file ("Failed to fetch").
+      setPhase({
+        kind: 'zipped',
+        downloaded: before,
+        error: "Couldn't build the ZIP. The browser may be short on memory or disk space. Close other tabs or free up some space, then try again.",
+      });
     }
   }
 
