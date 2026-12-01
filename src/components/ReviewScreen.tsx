@@ -501,6 +501,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
           viewKey={state.filter}
           keysEnabled={!shortcutsOpen && !saving && !confirmArchiveAll}
           onZoomChange={setZoomed}
+          gapMs={state.gapMs}
           actions={
             <>
               <button className={`primary${isKept ? ' is-kept' : ''}`} onClick={toggleKeep} aria-pressed={isKept}>

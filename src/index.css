@@ -294,6 +294,13 @@ button.sliver:hover { filter: brightness(1.25); }
 .thumb-n { font-size: 9px; color: var(--muted); }
 .thumb.current .thumb-n { color: var(--accent-fg); font-weight: 600; }
 
+/* ---------- time between bursts, on the line ---------- */
+.gap-mark {
+  position: absolute; z-index: 6; transform: translate(-50%, -50%);
+  padding: 0 6px; background: var(--bg); color: var(--muted);
+  font-size: 11px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; cursor: default;
+}
+
 /* ---------- actions inside the photo ---------- */
 /* Keep / Archive float at the bottom of the photo; they appear while the pointer is on it. */
 .crest-actions {
@@ -438,7 +445,7 @@ button.sliver:hover { filter: brightness(1.25); }
 
 /* Burst layers: the focused burst slides in from the side it came from. */
 .layer { position: absolute; inset: 0; pointer-events: none; }
-.layer .sliver, .layer .crest, .layer .strip, .layer .neighbour { pointer-events: auto; }
+.layer .sliver, .layer .crest, .layer .strip, .layer .neighbour, .layer .gap-mark { pointer-events: auto; }
 .burst-layer.from-right { animation: burst-in-right 260ms var(--ease-out) both; }
 .burst-layer.from-left { animation: burst-in-left 260ms var(--ease-out) both; }
 .burst-layer.fade-in { animation: fade-in 180ms var(--ease-out) both; }

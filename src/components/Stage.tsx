@@ -23,6 +23,8 @@ interface Props {
   /** Z and Esc are handled here (zoom); false while a dialog or overlay has the keyboard. */
   keysEnabled?: boolean;
   onZoomChange?: (zoomed: boolean) => void;
+  /** The gap that splits groups: the time between bursts is shown on the line where it caused the split. */
+  gapMs?: number;
 }
 
 const SLIVERS = 9;
@@ -30,7 +32,7 @@ const SLIVERS = 9;
 /** Zoom relative to "fit" (z = 1), centred on x / y (0–1 across the photo). */
 export type Zoom = { z: number; x: number; y: number };
 
-export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFrame, onFocus, onHoldChange, sweeping = false, viewKey = '', actions, keysEnabled = true, onZoomChange }: Props) {
+export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFrame, onFocus, onHoldChange, sweeping = false, viewKey = '', actions, keysEnabled = true, onZoomChange, gapMs }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const { width: W, height: H } = useElementSize(ref);
   const [holding, setHolding] = useState(false);
@@ -76,8 +78,12 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
   const photoTop = HEAD_H + Math.max(0, (H - STRIP_H - HEAD_H - photoH) / 2);
   const midY = photoTop + photoH / 2;
   const side = Math.max(0, (W - photoW) / 2);
-  const neighbourW = Math.min(side * 0.55, 280);
-  const step = Math.max(6, Math.min(34, (side - neighbourW) / (SLIVERS + 1)));
+  // Room on the line between bursts for the time label; neighbours and frame slivers share the rest.
+  const markW = gapMs !== undefined ? GAP_MARK_W : 0;
+  const neighbourW = Math.min((side - markW) * 0.55, 280);
+  const step = Math.max(3, Math.min(34, (side - neighbourW - markW) / (SLIVERS + 1)));
+  /** Free line between a neighbour and the frame slivers, the same on both sides. */
+  const gapLeftW = side - SLIVERS * step - neighbourW;
   // A narrow (portrait) frame still gets a readable header.
   const headW = Math.min(W - 24, Math.max(photoW, 460));
 
@@ -288,6 +294,18 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
           )}
           {next && (
             <Neighbour group={next} label={burstLabel(next)} statusOf={statusOf} x={W - neighbourW} w={neighbourW} midY={midY} h={photoH * 0.62} onClick={() => onFocus(next.id)} side="right" />
+          )}
+
+          {/* How far apart this burst and its neighbours are, on the line between them. */}
+          {gapMs !== undefined && (
+            <>
+              {prev && gapLeftW >= GAP_MARK_W && splitByGap(prev, focused, gapMs) && (
+                <GapMark x={neighbourW + gapLeftW / 2} y={midY} apartMs={focused.start - prev.end} gapMs={gapMs} />
+              )}
+              {next && gapLeftW >= GAP_MARK_W && splitByGap(focused, next, gapMs) && (
+                <GapMark x={W - neighbourW - gapLeftW / 2} y={midY} apartMs={next.start - focused.end} gapMs={gapMs} />
+              )}
+            </>
           )}
           </div>
 
@@ -550,6 +568,21 @@ function Neighbour({ group, label, statusOf, x, w, midY, h, onClick, side }: { g
         <span className="muted small">{clockTime(group.start)}</span>
       </span>
     </button>
+  );
+}
+
+const GAP_MARK_W = 56;
+
+/** Only where the gap setting made the split (not a video or a change of folder). */
+const splitByGap = (a: VisibleGroup, b: VisibleGroup, gapMs: number) =>
+  a.kind === 'photo' && b.kind === 'photo' && a.visible[0]?.folder === b.visible[0]?.folder && b.start - a.end > gapMs;
+
+function GapMark({ x, y, apartMs, gapMs }: { x: number; y: number; apartMs: number; gapMs: number }) {
+  const apart = seconds(Math.max(0, apartMs));
+  return (
+    <span className="gap-mark" style={{ left: x, top: y }} title={`${apart} between these bursts. A new burst starts after ${seconds(gapMs)}.`}>
+      {apart}
+    </span>
   );
 }
 
