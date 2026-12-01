@@ -372,9 +372,8 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
       {!focusMode && (
       <header className="appbar review-bar">
         <strong className="logo">Burst Bud</strong>
-        <div className="shoot">
-          <h1 title={shoot.rootName}>{shoot.rootName}</h1>
-        </div>
+        {/* Spacer. The shoot name lives on the Overview page; the header cut it off on laptops. */}
+        <div className="shoot" />
         <div className="view-switch" role="tablist" aria-label="View">
           <button role="tab" aria-selected={view === 'timeline'} onClick={() => setView('timeline')} title="Timeline (G)">
             <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true" fill="currentColor">
@@ -474,6 +473,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
           onToggleKeep={toggleKeepId}
           onRestore={restore}
           onArchive={archiveGroup}
+          title={shoot.rootName}
           summary={[
             shoot.items[0] ? shortDate(shoot.items[0].time) : '',
             plural(counts.photos, 'photo'),

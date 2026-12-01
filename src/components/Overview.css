@@ -10,6 +10,10 @@
 .view-switch svg { flex: none; }
 
 /* ---------- Overview page ---------- */
+/* Shoot name on its own line under the header (the header cuts it off on laptops). */
+.ov-title { flex: none; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 16px 24px 4px; animation: fade-in 200ms var(--ease-out) both; }
+.ov-title h1 { font-size: 18px; font-weight: 600; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+
 .overview {
   flex: 1; min-height: 0; overflow-y: auto; padding: 8px 24px 32px;
   scrollbar-color: var(--line-strong) transparent;
@@ -77,13 +81,11 @@
 .ov-tile.kept .ov-keep { animation: pop 180ms var(--ease-out) both; }
 
 /* Shoot summary at the top of the Overview */
-.ov-summary { padding-top: 14px; padding-bottom: 2px; }
 
 /* Rows with at least one keeper get a yellow line in front. */
 /* Rows sit 14px in so the keeper line fits inside them (rows use paint containment). */
 .ov-group { position: relative; padding-left: 14px; }
 .overview { padding-left: 10px; }
-.ov-summary { padding-left: 14px; }
 .ov-group.has-kept::before {
   content: ''; position: absolute; left: 0; top: 22px; bottom: 22px; width: 3px; border-radius: 2px;
   background: var(--accent); animation: fade-in 200ms var(--ease-out) both;

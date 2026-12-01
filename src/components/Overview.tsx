@@ -18,12 +18,14 @@ interface Props {
   onRestore: (ids: string[]) => void;
   /** Archive everything not kept in one group. */
   onArchive: (groupId: string, ids: string[]) => void;
-  /** Shoot summary line shown at the top. */
+  /** Shoot name, shown on its own line at the top (the header has no room for it). */
+  title: string;
+  /** Shoot summary line shown under the title. */
   summary: string;
 }
 
 /** The whole shoot at a glance: every burst as a row of frames. */
-export function Overview({ groups, labels, focusedId, currentItemId, statusOf, keptOnly, onOpen, onToggleKeep, onRestore, onArchive, summary }: Props) {
+export function Overview({ groups, labels, focusedId, currentItemId, statusOf, keptOnly, onOpen, onToggleKeep, onRestore, onArchive, title, summary }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
 
   // Start where you were in the timeline.
@@ -34,20 +36,32 @@ export function Overview({ groups, labels, focusedId, currentItemId, statusOf, k
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Outside the scroller: the Overview opens scrolled to the current burst, and the name should stay in view.
+  const head = (
+    <div className="ov-title">
+      <h1 title={title}>{title}</h1>
+      <p className="muted small">{summary}</p>
+    </div>
+  );
+
   if (!groups.length) {
     return (
+      <>
+      {head}
       <div className="overview empty">
         <div>
           <h2>{keptOnly ? 'No keepers yet.' : 'Everything is archived.'}</h2>
           <p className="muted">{keptOnly ? 'Turn off “Kept only” to see the whole shoot.' : '⌘Z undoes the last archive.'}</p>
         </div>
       </div>
+      </>
     );
   }
 
   return (
+    <>
+    {head}
     <div className={`overview${keptOnly ? ' picks' : ''}`} ref={scroller}>
-      <p className="ov-summary muted small">{summary}</p>
       {groups.map((g) => {
         const kept = g.items.filter((id) => statusOf(id) === 'keep').length;
         const archived = g.items.filter((id) => statusOf(id) === 'archived');
@@ -107,6 +121,7 @@ export function Overview({ groups, labels, focusedId, currentItemId, statusOf, k
         );
       })}
     </div>
+    </>
   );
 }
 
