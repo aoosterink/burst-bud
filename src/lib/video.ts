@@ -1,6 +1,7 @@
 import type { MediaItem } from './types';
 import { rotateItemFile, rotateSupport, type Rotation } from './rotate';
 import { rotationOf } from './images';
+import { getSettings, setSetting } from './settings';
 
 /**
  * Video elements live in a small pool keyed by item id, outside React. The focused video and
@@ -28,24 +29,9 @@ const keyOf = (id: string, rot: Rotation) => `${id}@${rot}`;
 /** Playback position of videos whose element was dropped from the pool. */
 const positions = new Map<string, number>();
 
-const MUTED_KEY = 'burst:muted';
-let mutedPref = (() => {
-  try {
-    return localStorage.getItem(MUTED_KEY) === '1';
-  } catch {
-    return false;
-  }
-})();
-
-export const prefersMuted = () => mutedPref;
-export function setMutedPref(muted: boolean) {
-  mutedPref = muted;
-  try {
-    localStorage.setItem(MUTED_KEY, muted ? '1' : '0');
-  } catch {
-    /* not essential */
-  }
-}
+/** Videos start muted unless the "start with sound" setting is on (M changes it too). */
+export const prefersMuted = () => !getSettings().sound;
+export const setMutedPref = (muted: boolean) => setSetting('sound', !muted);
 
 export function videoFor(item: MediaItem): VideoEntry {
   const rot = rotationOf(item.id);
@@ -56,7 +42,7 @@ export function videoFor(item: MediaItem): VideoEntry {
   el.preload = 'auto';
   el.playsInline = true;
   el.disablePictureInPicture = true;
-  el.muted = mutedPref;
+  el.muted = prefersMuted();
   const resume = positions.get(item.id);
   if (resume) el.addEventListener('loadedmetadata', () => (el.currentTime = resume), { once: true });
   const entry: VideoEntry = { el, url: null, ready: Promise.resolve(), cssRotation: rot, dropped: false };

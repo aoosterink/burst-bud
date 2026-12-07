@@ -3,6 +3,7 @@ import type { MediaItem } from '../lib/types';
 import { setAspect } from '../lib/images';
 import { useElementSize, useRotation } from '../lib/hooks';
 import type { Rotation } from '../lib/rotate';
+import { getSettings, useSettings } from '../lib/settings';
 import { prefersMuted, rememberPosition, setActiveVideo, setMutedPref, toggleVideo, videoFor } from '../lib/video';
 
 /**
@@ -13,6 +14,7 @@ import { prefersMuted, rememberPosition, setActiveVideo, setMutedPref, toggleVid
 export function VideoPlayer({ item, onAspect }: { item: MediaItem; onAspect: (a: number) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const rot = useRotation(item.id);
+  const { autoplay } = useSettings();
   const [el, setEl] = useState<HTMLVideoElement | null>(null);
   /** A turn the file can't carry (WebM, MKV, …): turned on screen instead. */
   const [cssRotation, setCssRotation] = useState<Rotation>(0);
@@ -69,13 +71,15 @@ export function VideoPlayer({ item, onAspect }: { item: MediaItem; onAspect: (a:
     v.addEventListener('playing', startTick);
     v.addEventListener('pause', stopTick);
 
-    // Instant play, with sound unless the browser refuses; then muted with a hint.
+    // Instant play (unless turned off in settings), with sound unless the browser refuses;
+    // then muted with a hint.
     if (v.ended) v.currentTime = 0;
     v.muted = prefersMuted();
     let alive = true;
     entry.ready.then(() => {
       if (!alive) return;
       setCssRotation(entry.cssRotation);
+      if (!getSettings().autoplay) return;
       v.play().catch((err: DOMException) => {
         if (!alive || err?.name !== 'NotAllowedError' || v.muted) return;
         v.muted = true;
@@ -132,6 +136,12 @@ export function VideoPlayer({ item, onAspect }: { item: MediaItem; onAspect: (a:
   return (
     <div className={`video-player${playing ? ' playing' : ''}`}>
       <div className="video-host" ref={host} onClick={toggleVideo} />
+      {/* Autoplay is off and it hasn't started yet: a big play button. */}
+      {el && !autoplay && !playing && !ended && time === 0 && (
+        <button className="video-replay" onMouseDown={noFocus} onClick={toggleVideo} aria-label="Play (P)">
+          <PlayIcon large />
+        </button>
+      )}
       {ended && (
         <button className="video-replay" onMouseDown={noFocus} onClick={toggleVideo} aria-label="Play again">
           <ReplayIcon />
@@ -190,9 +200,10 @@ const clock = (s: number) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 };
 
-function PlayIcon() {
+function PlayIcon({ large = false }: { large?: boolean }) {
+  const s = large ? 26 : 14;
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+    <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" style={large ? { marginLeft: 3 } : undefined}>
       <path d="M4 2.5v11a.6.6 0 0 0 .9.5l9-5.5a.6.6 0 0 0 0-1l-9-5.5a.6.6 0 0 0-.9.5z" />
     </svg>
   );

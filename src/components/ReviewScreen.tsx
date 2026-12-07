@@ -10,6 +10,7 @@ import { SaveDialog } from './SaveDialog';
 import { ShortcutsOverlay } from './ShortcutsOverlay';
 import { useShortcutsKey } from '../lib/useShortcutsKey';
 import { ThemeToggle } from './ThemeToggle';
+import { SettingsMenu } from './SettingsMenu';
 import { canSavePicks } from '../lib/savePicks';
 import { seekVideoBy, seekVideoTo, toggleVideo, toggleVideoMute } from '../lib/video';
 import { turn } from '../lib/rotate';
@@ -416,6 +417,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
       {focusMode && (
         <div className="focus-bar" role="toolbar" aria-label="Focus mode">
           <ThemeToggle />
+          <SettingsMenu />
           <button className="icon-btn" onClick={() => setShortcutsOpen(true)} title="Keyboard shortcuts (/)" aria-label="Keyboard shortcuts">
             <ShortcutsIcon />
           </button>
@@ -505,6 +507,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
           </button>
           <div className="icon-group">
             <ThemeToggle />
+            <SettingsMenu />
             <button className="icon-btn" onClick={() => setShortcutsOpen(true)} title="Keyboard shortcuts (tap / to open, hold / to peek)" aria-label="Keyboard shortcuts">
               <ShortcutsIcon />
             </button>
