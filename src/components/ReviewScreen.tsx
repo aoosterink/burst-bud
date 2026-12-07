@@ -12,6 +12,8 @@ import { useShortcutsKey } from '../lib/useShortcutsKey';
 import { ThemeToggle } from './ThemeToggle';
 import { canSavePicks } from '../lib/savePicks';
 import { seekVideoBy, seekVideoTo, toggleVideo, toggleVideoMute } from '../lib/video';
+import { turn } from '../lib/rotate';
+import { RotateButton } from './RotateButton';
 
 type View = 'timeline' | 'overview';
 const VIEW_KEY = 'burst:view';
@@ -41,7 +43,7 @@ interface Props {
 }
 
 export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Props) {
-  const { state, dispatch, groups, visibleGroups, focused, frameIndex, counts, statusOf } = useReview(shoot, initialGapMs);
+  const { state, dispatch, groups, visibleGroups, focused, frameIndex, counts, statusOf, rotationOf } = useReview(shoot, initialGapMs);
 
   // Stable labels: photo bursts are numbered 01…, videos V1…, over the whole shoot.
   const labels = useMemo(() => {
@@ -99,6 +101,25 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
     const kept = statusOf(current.id) === 'keep';
     dispatch({ type: 'setStatus', ids: [current.id], to: kept ? 'review' : 'keep', label: kept ? 'unkeep' : 'keep' });
   }, [current, statusOf, dispatch]);
+
+  /**
+   * A quarter turn, for the whole burst (every frame takes the turn the current one ends up
+   * with, so a mixed burst comes out even) or for the current photo only.
+   */
+  const rotate = useCallback(
+    (quarterTurns: 1 | -1, onlyThis: boolean) => {
+      if (!focused || !current) return;
+      const single = onlyThis || focused.items.length < 2;
+      dispatch({
+        type: 'rotate',
+        ids: single ? [current.id] : focused.items,
+        to: turn(rotationOf(current.id), quarterTurns),
+        label: single ? `rotate ${current.kind}` : 'rotate burst',
+        focusItem: current.id,
+      });
+    },
+    [focused, current, rotationOf, dispatch],
+  );
 
   // Signature moment: the not-kept frames drop away, then the archive happens and the
   // next burst slides in. Skipped (instant) for reduced motion.
@@ -258,6 +279,12 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
         undo();
         return;
       }
+      // R turns the burst, ⇧R the other way, ⌥ only this photo. (By code: ⌥R types "®" on a Mac.)
+      if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && view === 'timeline' && focused) {
+        e.preventDefault();
+        rotate(e.shiftKey ? -1 : 1, e.altKey);
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'g' || e.key === 'G') {
         setView(view === 'overview' ? 'timeline' : 'overview');
@@ -353,7 +380,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [focused, frameIndex, setFrame, moveGroup, toggleKeep, archiveRestOfGroup, dispatch, view, setView, shortcutsOpen, fromOverview, undo, focusMode, setFocusMode, toggleFullscreen, zoomed]);
+  }, [focused, frameIndex, setFrame, moveGroup, toggleKeep, archiveRestOfGroup, dispatch, view, setView, shortcutsOpen, fromOverview, undo, focusMode, setFocusMode, toggleFullscreen, zoomed, rotate]);
 
   // Toast stays mounted briefly after it's dismissed so it can animate out.
   const [toastShown, setToastShown] = useState(state.toast);
@@ -550,6 +577,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
                 )}{' '}
                 <kbd>A</kbd>
               </button>
+              <RotateButton what={current.kind} single={focused.items.length < 2} onRotate={rotate} />
               {archivedInFocused.length > 0 && (
                 <button className="restore-link" onClick={() => restore(archivedInFocused)} title="Bring this burst's archived photos back into the timeline" aria-label={`Restore ${archivedInFocused.length} archived`}>
                   <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -592,7 +620,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
         <ShortcutsOverlay onClose={() => setShortcutsOpen(false)} />
       )}
 
-      {saving && <SaveDialog shootName={shoot.rootName} kept={keptItems} startIn={folderHandle} onClose={() => setSaving(false)} />}
+      {saving && <SaveDialog shootName={shoot.rootName} kept={keptItems} rotationOf={rotationOf} startIn={folderHandle} onClose={() => setSaving(false)} />}
 
       {confirmArchiveAll && (
         <ConfirmDialog

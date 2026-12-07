@@ -1,5 +1,6 @@
 import exifr from 'exifr';
 import type { MediaItem } from './types';
+import { rotateItemFile, rotateSupport, type Rotation } from './rotate';
 
 /**
  * Two image tiers:
@@ -40,23 +41,75 @@ const previewQueue = new LifoQueue(3);
 
 const thumbs = new Map<string, string | null>();
 
-/** Width / height of each photo (as displayed, after EXIF rotation), learned from any decode. */
+// ---- rotation ----
+// The user's quarter turns, mirrored here from the review state so every cache below can key
+// on them: a turned photo is a different picture to cache. Components follow changes with
+// useRotation().
+
+const rotations = new Map<string, Rotation>();
+const rotationListeners = new Set<() => void>();
+export const rotationOf = (id: string): Rotation => rotations.get(id) ?? 0;
+export function setRotations(next: Record<string, Rotation>) {
+  let changed = false;
+  for (const id of rotations.keys()) if (!next[id]) changed = rotations.delete(id) || changed;
+  for (const [id, r] of Object.entries(next)) {
+    if (rotations.get(id) === r) continue;
+    rotations.set(id, r);
+    changed = true;
+  }
+  if (changed) rotationListeners.forEach((l) => l());
+}
+export function subscribeRotations(l: () => void) {
+  rotationListeners.add(l);
+  return () => void rotationListeners.delete(l);
+}
+/** Cache key: the id, plus the turn when there is one. */
+const ck = (id: string) => {
+  const r = rotationOf(id);
+  return r ? `${id}@${r}` : id;
+};
+const sideways = (id: string) => rotationOf(id) % 180 !== 0;
+
+// Shapes are stored unturned (as the file shows itself) and turned on the way out.
+/** Width / height of each photo (after EXIF rotation), learned from any decode. */
 const aspects = new Map<string, number>();
 /** Full pixel size, known once the photo was decoded at full resolution (for zoom). */
 const naturals = new Map<string, { w: number; h: number }>();
-const noteAspect = (id: string, bmp: ImageBitmap) => aspects.set(id, bmp.width / bmp.height);
+const noteAspect = (id: string, bmp: ImageBitmap) => setAspect(id, bmp.width / bmp.height);
 
-export const aspectOf = (id: string): number | undefined => aspects.get(id);
-/** Videos learn their shape from the player's metadata. */
-export const setAspect = (id: string, aspect: number) => void aspects.set(id, aspect);
-export const naturalSizeOf = (id: string) => naturals.get(id);
+export const aspectOf = (id: string): number | undefined => {
+  const a = aspects.get(id);
+  return a && sideways(id) ? 1 / a : a;
+};
+/** Record a shape as shown now (turn included). Videos learn theirs from the player. */
+export const setAspect = (id: string, shown: number) => void aspects.set(id, sideways(id) ? 1 / shown : shown);
+export const naturalSizeOf = (id: string) => {
+  const n = naturals.get(id);
+  return n && sideways(id) ? { w: n.h, h: n.w } : n;
+};
 const thumbWaiters = new Map<string, Promise<string | null>>();
 
-async function decode(file: File, width?: number): Promise<ImageBitmap | null> {
+/** Decode as shown: EXIF orientation applied, then the user's turn. `width` is the shown width. */
+async function decode(item: MediaItem, width?: number): Promise<ImageBitmap | null> {
+  const rot = rotationOf(item.id);
+  if (rot && rotateSupport(item.file.name) === 'lossless') {
+    // Decode the very bytes a save writes, so what you see is what you get.
+    const { file, outcome } = await rotateItemFile(item.id, item.file, rot);
+    if (outcome === 'rotated') {
+      const bmp = await decodeFile(file, width ? { resizeWidth: width } : {});
+      if (bmp) return bmp;
+    }
+  }
+  const turned = rot % 180 !== 0;
+  const bmp = await decodeFile(item.file, width ? (turned ? { resizeHeight: width } : { resizeWidth: width }) : {});
+  return bmp && rot ? turnBitmap(bmp, rot) : bmp;
+}
+
+async function decodeFile(file: Blob, size: { resizeWidth?: number; resizeHeight?: number }): Promise<ImageBitmap | null> {
   try {
     return await createImageBitmap(file, {
       imageOrientation: 'from-image',
-      ...(width ? { resizeWidth: width, resizeQuality: 'medium' as const } : {}),
+      ...(size.resizeWidth || size.resizeHeight ? { ...size, resizeQuality: 'medium' as const } : {}),
     });
   } catch {
     // RAW, or HEIC in a browser that can't decode it: use the preview embedded in EXIF.
@@ -71,6 +124,17 @@ async function decode(file: File, width?: number): Promise<ImageBitmap | null> {
   }
 }
 
+function turnBitmap(bmp: ImageBitmap, rot: Rotation): ImageBitmap {
+  const turned = rot % 180 !== 0;
+  const c = new OffscreenCanvas(turned ? bmp.height : bmp.width, turned ? bmp.width : bmp.height);
+  const ctx = c.getContext('2d')!;
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate((rot * Math.PI) / 180);
+  ctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+  bmp.close();
+  return c.transferToImageBitmap();
+}
+
 async function bitmapToUrl(bmp: ImageBitmap, width: number): Promise<string> {
   const scale = Math.min(1, width / bmp.width);
   const w = Math.round(bmp.width * scale);
@@ -82,27 +146,28 @@ async function bitmapToUrl(bmp: ImageBitmap, width: number): Promise<string> {
 }
 
 export function peekThumb(item: MediaItem): string | null | undefined {
-  return thumbs.get(item.id);
+  return thumbs.get(ck(item.id));
 }
 
 export function loadThumb(item: MediaItem): Promise<string | null> {
-  if (thumbs.has(item.id)) return Promise.resolve(thumbs.get(item.id)!);
-  const pending = thumbWaiters.get(item.id);
+  const key = ck(item.id);
+  if (thumbs.has(key)) return Promise.resolve(thumbs.get(key)!);
+  const pending = thumbWaiters.get(key);
   if (pending) return pending;
   const p = new Promise<string | null>((resolve) => {
     thumbQueue.push(async () => {
       // Reuse a decoded preview if we already have one: far cheaper than decoding again.
-      const cached = previews.get(item.id);
-      const bmp = cached ?? (await decode(item.file, THUMB_W));
-      if (bmp) noteAspect(item.id, bmp);
+      const cached = previews.get(key);
+      const bmp = cached ?? (await decode(item, THUMB_W));
+      if (bmp && ck(item.id) === key) noteAspect(item.id, bmp);
       const url = bmp ? await bitmapToUrl(bmp, THUMB_W) : null;
       if (bmp && !cached) bmp.close();
-      thumbs.set(item.id, url);
-      thumbWaiters.delete(item.id);
+      thumbs.set(key, url);
+      thumbWaiters.delete(key);
       resolve(url);
     });
   });
-  thumbWaiters.set(item.id, p);
+  thumbWaiters.set(key, p);
   return p;
 }
 
@@ -119,10 +184,11 @@ export function setPreviewWidth(px: number) {
 }
 
 export function peekPreview(id: string): ImageBitmap | undefined {
-  const bmp = previews.get(id);
+  const key = ck(id);
+  const bmp = previews.get(key);
   if (bmp) {
-    previews.delete(id);
-    previews.set(id, bmp); // mark as recently used
+    previews.delete(key);
+    previews.set(key, bmp); // mark as recently used
   }
   return bmp;
 }
@@ -130,25 +196,26 @@ export function peekPreview(id: string): ImageBitmap | undefined {
 export function loadPreview(item: MediaItem): Promise<ImageBitmap | null> {
   const hit = peekPreview(item.id);
   if (hit) return Promise.resolve(hit);
-  const pending = previewWaiters.get(item.id);
+  const key = ck(item.id);
+  const pending = previewWaiters.get(key);
   if (pending) return pending;
   const p = new Promise<ImageBitmap | null>((resolve) => {
     previewQueue.push(async () => {
-      const bmp = await decode(item.file, previewWidth);
+      const bmp = await decode(item, previewWidth);
       if (bmp) {
-        noteAspect(item.id, bmp);
-        previews.set(item.id, bmp);
+        if (ck(item.id) === key) noteAspect(item.id, bmp);
+        previews.set(key, bmp);
         while (previews.size > MAX_PREVIEWS) {
           const [oldId, old] = previews.entries().next().value as [string, ImageBitmap];
           previews.delete(oldId);
           old.close();
         }
       }
-      previewWaiters.delete(item.id);
+      previewWaiters.delete(key);
       resolve(bmp);
     });
   });
-  previewWaiters.set(item.id, p);
+  previewWaiters.set(key, p);
   return p;
 }
 
@@ -160,7 +227,7 @@ export function prefetchAround(items: MediaItem[], index: number, radius = 24) {
     if (items[index - d]) order.push(items[index - d]);
   }
   if (items[index]) order.push(items[index]); // pushed last = runs first (LIFO)
-  for (const it of order) if (!previews.has(it.id)) loadPreview(it);
+  for (const it of order) if (!previews.has(ck(it.id))) loadPreview(it);
 }
 
 // ---- full resolution (zoom) ----
@@ -172,10 +239,11 @@ const fullWaiters = new Map<string, Promise<ImageBitmap | null>>();
 const fullQueue = new LifoQueue(1);
 
 export function peekFull(id: string): ImageBitmap | undefined {
-  const bmp = fulls.get(id);
+  const key = ck(id);
+  const bmp = fulls.get(key);
   if (bmp) {
-    fulls.delete(id);
-    fulls.set(id, bmp);
+    fulls.delete(key);
+    fulls.set(key, bmp);
   }
   return bmp;
 }
@@ -183,26 +251,29 @@ export function peekFull(id: string): ImageBitmap | undefined {
 export function loadFull(item: MediaItem): Promise<ImageBitmap | null> {
   const hit = peekFull(item.id);
   if (hit) return Promise.resolve(hit);
-  const pending = fullWaiters.get(item.id);
+  const key = ck(item.id);
+  const pending = fullWaiters.get(key);
   if (pending) return pending;
   const p = new Promise<ImageBitmap | null>((resolve) => {
     fullQueue.push(async () => {
-      const bmp = await decode(item.file);
+      const bmp = await decode(item);
       if (bmp) {
-        noteAspect(item.id, bmp);
-        naturals.set(item.id, { w: bmp.width, h: bmp.height });
-        fulls.set(item.id, bmp);
+        if (ck(item.id) === key) {
+          noteAspect(item.id, bmp);
+          naturals.set(item.id, sideways(item.id) ? { w: bmp.height, h: bmp.width } : { w: bmp.width, h: bmp.height });
+        }
+        fulls.set(key, bmp);
         while (fulls.size > MAX_FULL) {
           const [oldId, old] = fulls.entries().next().value as [string, ImageBitmap];
           fulls.delete(oldId);
           old.close();
         }
       }
-      fullWaiters.delete(item.id);
+      fullWaiters.delete(key);
       resolve(bmp);
     });
   });
-  fullWaiters.set(item.id, p);
+  fullWaiters.set(key, p);
   return p;
 }
 

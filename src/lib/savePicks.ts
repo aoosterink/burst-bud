@@ -1,4 +1,5 @@
 import type { MediaItem } from './types';
+import { formatLabel, rotateItemFile, type Rotation } from './rotate';
 
 /**
  * Copy the kept files into a folder the user picks (File System Access API: Chrome,
@@ -12,6 +13,11 @@ export const canSavePicks = () => typeof window !== 'undefined' && 'showDirector
 export interface SavePlanEntry {
   name: string; // file name in the destination
   file: File;
+  /** The item's id and the user's turn: set on the photo or video itself, not its RAW twin. */
+  id?: string;
+  rotation?: Rotation;
+  /** The copy carries the turn (in its metadata), so it replaces a copy saved before the turn. */
+  rotated?: boolean;
 }
 
 export interface SaveProgress {
@@ -25,10 +31,10 @@ export interface SaveProgress {
 }
 
 /** Destination names for the kept items (and their RAW twins when asked). */
-export function planSave(items: MediaItem[], includeRaw: boolean): SavePlanEntry[] {
+export function planSave(items: MediaItem[], includeRaw: boolean, rotationOf: (id: string) => Rotation = () => 0): SavePlanEntry[] {
   const used = new Set<string>();
   const plan: SavePlanEntry[] = [];
-  const add = (file: File, folder: string) => {
+  const add = (file: File, folder: string, extra: Partial<SavePlanEntry> = {}) => {
     let name = file.name;
     if (used.has(name.toLowerCase())) {
       const prefix = folder ? folder.split('/').join(' - ') : 'root';
@@ -36,13 +42,51 @@ export function planSave(items: MediaItem[], includeRaw: boolean): SavePlanEntry
       for (let n = 2; used.has(name.toLowerCase()); n++) name = `${prefix} - ${n} - ${file.name}`;
     }
     used.add(name.toLowerCase());
-    plan.push({ name, file });
+    plan.push({ name, file, ...extra });
   };
   for (const it of items) {
-    add(it.file, it.folder);
-    if (includeRaw && it.raw) add(it.raw, it.folder);
+    const rotation = rotationOf(it.id);
+    add(it.file, it.folder, rotation ? { id: it.id, rotation } : {});
+    // RAW files keep their original orientation (each RAW format is its own container).
+    if (includeRaw && it.raw) add(it.raw, it.folder, rotation ? { rotation } : {});
   }
   return plan;
+}
+
+/** One line of the "won't be rotated" note: formats, how many, what happens to them. */
+export interface RotateNote {
+  formats: string[];
+  count: number;
+  kind: 'tag' | 'original' | 'raw';
+}
+
+/**
+ * Swap in the turned copies (see rotate.ts) and say which turned files won't show turned:
+ * formats that only take a tag many apps ignore, formats that can't take one, RAW twins.
+ */
+export async function applyRotations(plan: SavePlanEntry[]): Promise<{ plan: SavePlanEntry[]; notes: RotateNote[] }> {
+  const tagged: string[] = [];
+  const original: string[] = [];
+  let raws = 0;
+  const out = await Promise.all(
+    plan.map(async (e) => {
+      if (!e.rotation) return e;
+      if (!e.id) {
+        raws++;
+        return e;
+      }
+      const { file, outcome } = await rotateItemFile(e.id, e.file, e.rotation);
+      if (outcome === 'tagged') tagged.push(formatLabel(e.file.name));
+      if (outcome === 'unchanged') original.push(formatLabel(e.file.name));
+      return outcome === 'unchanged' ? e : { ...e, file, rotated: true };
+    }),
+  );
+  const uniq = (a: string[]) => [...new Set(a)];
+  const notes: RotateNote[] = [];
+  if (tagged.length) notes.push({ formats: uniq(tagged), count: tagged.length, kind: 'tag' });
+  if (original.length) notes.push({ formats: uniq(original), count: original.length, kind: 'original' });
+  if (raws) notes.push({ formats: ['RAW'], count: raws, kind: 'raw' });
+  return { plan: out, notes };
 }
 
 type PickerWindow = Window & {
@@ -87,7 +131,8 @@ export async function savePicks(
       } catch {
         /* not there yet */
       }
-      if (exists) p.skipped++;
+      // A turned copy replaces one saved before the turn (a tag change can leave the size as it was).
+      if (exists && !entry.rotated) p.skipped++;
       else {
         const fh = await dest.getFileHandle(entry.name, { create: true });
         const w = await fh.createWritable();

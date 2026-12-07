@@ -356,6 +356,26 @@ button.sliver:hover { filter: brightness(1.25); }
 .crest-actions .primary, .crest-actions .btn { height: 38px; }
 .crest-actions .primary { min-width: 150px; justify-content: center; }
 .crest-actions .restore-link { height: 38px; }
+/* Rotate: ↻ for the burst (⌥ for this photo), ▾ for every option */
+.rotate { position: relative; display: flex; }
+.rotate .btn { height: 38px; }
+.rotate-main { padding: 0 11px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.rotate-more { padding: 0 8px; border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 1px; color: var(--muted); }
+.rotate.open .rotate-more { color: var(--text); }
+.rotate-more svg { transition: transform 160ms var(--ease-out); }
+.rotate.open .rotate-more svg { transform: rotate(180deg); }
+.rotate-menu {
+  position: absolute; right: 0; bottom: calc(100% + 10px); min-width: 280px; padding: 5px; border-radius: 10px;
+  background: var(--panel); box-shadow: var(--shadow-md), inset 0 0 0 1px rgb(var(--tint) / 0.08);
+  display: flex; flex-direction: column; animation: pop 140ms var(--ease-out) both; transform-origin: bottom right;
+}
+.rotate-menu button { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 6px; font-size: 13px; color: var(--text); text-align: left; }
+.rotate-menu button:hover, .rotate-menu button:focus-visible { background: rgb(var(--tint) / 0.07); }
+.rotate-menu button > span { display: grid; color: var(--muted); }
+.rotate-menu .ccw { transform: scaleX(-1); }
+.crest-actions .rotate-menu kbd { display: inline; margin-left: auto; }
+/* The menu sits above the tray; keep the tray up while it's open. */
+.crest-actions:has(.rotate.open) { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 /* No hover on touch screens: keep them in view. */
 @media (hover: none) {
   .crest-actions { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }

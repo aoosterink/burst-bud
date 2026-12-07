@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import './SaveDialog.css';
 import type { MediaItem } from '../lib/types';
-import { canSavePicks, formatBytes, pickDestination, planSave, savePicks, type SaveProgress } from '../lib/savePicks';
+import { applyRotations, canSavePicks, formatBytes, pickDestination, planSave, savePicks, type RotateNote, type SavePlanEntry, type SaveProgress } from '../lib/savePicks';
+import type { Rotation } from '../lib/rotate';
 import { buildZip, downloadBlob, releaseLastDownload, splitParts, zipSize } from '../lib/zipPicks';
 import { plural } from '../lib/format';
 import { SOURCE_URL } from '../lib/links';
@@ -9,6 +10,7 @@ import { SOURCE_URL } from '../lib/links';
 interface Props {
   shootName: string;
   kept: MediaItem[];
+  rotationOf: (id: string) => Rotation;
   /** The imported folder: the picker starts there, so its parent is one step up. */
   startIn?: FileSystemDirectoryHandle;
   onClose: () => void;
@@ -25,7 +27,7 @@ type Phase =
 
 const cleanName = (s: string) => s.replace(/[/\\:*?"<>|]+/g, '-').replace(/^\.+/, '').trim();
 
-export function SaveDialog({ shootName, kept, startIn, onClose }: Props) {
+export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [includeRaw, setIncludeRaw] = useState(true);
   const [newFolder, setNewFolder] = useState(true);
@@ -41,7 +43,19 @@ export function SaveDialog({ shootName, kept, startIn, onClose }: Props) {
   }, []);
 
   const rawCount = kept.filter((k) => k.raw).length;
-  const plan = useMemo(() => planSave(kept, includeRaw), [kept, includeRaw]);
+  const basePlan = useMemo(() => planSave(kept, includeRaw, rotationOf), [kept, includeRaw, rotationOf]);
+  // Turned picks are saved from turned copies (metadata only); building them reads a few headers.
+  const [rotated, setRotated] = useState<{ for: SavePlanEntry[]; plan: SavePlanEntry[]; notes: RotateNote[] } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    applyRotations(basePlan).then((r) => alive && setRotated({ for: basePlan, ...r }));
+    return () => {
+      alive = false;
+    };
+  }, [basePlan]);
+  const ready = rotated?.for === basePlan;
+  const plan = ready ? rotated.plan : basePlan;
+  const notes = ready ? rotated.notes : [];
   const bytes = plan.reduce((s, e) => s + e.file.size, 0);
   const photos = kept.filter((k) => k.kind === 'photo').length;
   const videos = kept.length - photos;
@@ -147,6 +161,7 @@ export function SaveDialog({ shootName, kept, startIn, onClose }: Props) {
               )}
             </>
           )}
+          {notes.length > 0 && <RotateNotes notes={notes} />}
           {phase.error && <p className="error">{phase.error}</p>}
           {phase.folderBlocked && <FolderBlocked folder={cleanName(folderName) || 'your picks folder'} newFolder={newFolder} />}
 
@@ -155,11 +170,11 @@ export function SaveDialog({ shootName, kept, startIn, onClose }: Props) {
               Cancel
             </button>
             {zipMode ? (
-              <button className="primary" onClick={() => downloadPart(0)} disabled={!plan.length} autoFocus>
+              <button className="primary" onClick={() => downloadPart(0)} disabled={!plan.length || !ready} autoFocus>
                 {parts.length > 1 ? `Download part 1 of ${parts.length}` : 'Download ZIP'}
               </button>
             ) : (
-              <button className="primary" onClick={startFolder} disabled={!plan.length} autoFocus>
+              <button className="primary" onClick={startFolder} disabled={!plan.length || !ready} autoFocus>
                 Choose folder & save
               </button>
             )}
@@ -239,6 +254,23 @@ export function SaveDialog({ shootName, kept, startIn, onClose }: Props) {
         </>
       )}
     </dialog>
+  );
+}
+
+/** Rotated picks that won't show rotated everywhere, one line per case. */
+function RotateNotes({ notes }: { notes: RotateNote[] }) {
+  const what = (n: RotateNote) => (n.kind === 'tag' ? 'saved with a rotation tag that many apps ignore' : `kept in ${n.count === 1 ? 'its' : 'their'} original orientation`);
+  return (
+    <div className="save-notes" role="note">
+      <strong>Some files won't be rotated on export:</strong>
+      <ul>
+        {notes.map((n) => (
+          <li key={n.kind}>
+            {n.kind === 'raw' ? (n.count === 1 ? 'RAW file' : 'RAW files') : n.formats.join(', ')} ({n.count}): {what(n)}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

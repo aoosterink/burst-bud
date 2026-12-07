@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import './Overview.css';
 import { loadThumb, peekThumb } from '../lib/images';
+import { useRotation } from '../lib/hooks';
 import type { VisibleGroup } from '../lib/store';
 import type { MediaItem, Status } from '../lib/types';
 import { clockTime, plural, seconds } from '../lib/format';
@@ -152,6 +153,13 @@ const Tile = memo(function Tile({ item, index, status, current, onOpen, onToggle
 function useLazyThumb(item: MediaItem) {
   const [src, setSrc] = useState<string | null>(() => (item.kind === 'photo' ? peekThumb(item) ?? null : null));
   const [el, setEl] = useState<HTMLElement | null>(null);
+  // A turn is another thumbnail: start over (from the cache when it's there).
+  const rotation = useRotation(item.id);
+  const [shownRotation, setShownRotation] = useState(rotation);
+  if (shownRotation !== rotation) {
+    setShownRotation(rotation);
+    setSrc(item.kind === 'photo' ? peekThumb(item) ?? null : null);
+  }
   useEffect(() => {
     if (!el || src || item.kind !== 'photo') return;
     let alive = true;

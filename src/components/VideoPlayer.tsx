@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { MediaItem } from '../lib/types';
 import { setAspect } from '../lib/images';
-import { prefersMuted, setActiveVideo, setMutedPref, toggleVideo, videoFor } from '../lib/video';
+import { useElementSize, useRotation } from '../lib/hooks';
+import type { Rotation } from '../lib/rotate';
+import { prefersMuted, rememberPosition, setActiveVideo, setMutedPref, toggleVideo, videoFor } from '../lib/video';
 
 /**
  * The focused video: starts playing as soon as it's on screen, with our own controls (the
@@ -10,7 +12,10 @@ import { prefersMuted, setActiveVideo, setMutedPref, toggleVideo, videoFor } fro
  */
 export function VideoPlayer({ item, onAspect }: { item: MediaItem; onAspect: (a: number) => void }) {
   const host = useRef<HTMLDivElement>(null);
+  const rot = useRotation(item.id);
   const [el, setEl] = useState<HTMLVideoElement | null>(null);
+  /** A turn the file can't carry (WebM, MKV, …): turned on screen instead. */
+  const [cssRotation, setCssRotation] = useState<Rotation>(0);
   const [playing, setPlaying] = useState(false);
   const [ended, setEnded] = useState(false);
   const [muted, setMuted] = useState(prefersMuted);
@@ -20,10 +25,12 @@ export function VideoPlayer({ item, onAspect }: { item: MediaItem; onAspect: (a:
   const [duration, setDuration] = useState(0);
 
   useLayoutEffect(() => {
-    const v = videoFor(item);
+    const entry = videoFor(item);
+    const v = entry.el;
     host.current!.appendChild(v);
     setEl(v);
     setActiveVideo(v);
+    setCssRotation(entry.cssRotation);
 
     const sync = () => {
       setPlaying(!v.paused && !v.ended);
@@ -36,8 +43,9 @@ export function VideoPlayer({ item, onAspect }: { item: MediaItem; onAspect: (a:
     const meta = () => {
       if (v.videoWidth && v.videoHeight) {
         const a = v.videoWidth / v.videoHeight;
-        setAspect(item.id, a);
-        onAspect(a);
+        const shown = entry.cssRotation % 180 ? 1 / a : a;
+        setAspect(item.id, shown);
+        onAspect(shown);
       }
       sync();
     };
@@ -65,12 +73,16 @@ export function VideoPlayer({ item, onAspect }: { item: MediaItem; onAspect: (a:
     if (v.ended) v.currentTime = 0;
     v.muted = prefersMuted();
     let alive = true;
-    v.play().catch((err: DOMException) => {
-      if (!alive || err?.name !== 'NotAllowedError' || v.muted) return;
-      v.muted = true;
-      v.play()
-        .then(() => alive && setSoundBlocked(true))
-        .catch(() => {});
+    entry.ready.then(() => {
+      if (!alive) return;
+      setCssRotation(entry.cssRotation);
+      v.play().catch((err: DOMException) => {
+        if (!alive || err?.name !== 'NotAllowedError' || v.muted) return;
+        v.muted = true;
+        v.play()
+          .then(() => alive && setSoundBlocked(true))
+          .catch(() => {});
+      });
     });
 
     return () => {
@@ -80,11 +92,23 @@ export function VideoPlayer({ item, onAspect }: { item: MediaItem; onAspect: (a:
       v.removeEventListener('loadedmetadata', meta);
       v.removeEventListener('playing', startTick);
       v.removeEventListener('pause', stopTick);
+      rememberPosition(item.id, v);
       v.pause();
       v.remove();
       setActiveVideo(null);
     };
-  }, [item, onAspect]);
+    // rot: a turned video is another element (see video.ts).
+  }, [item, rot, onAspect]);
+
+  // Turned with CSS: the element takes the frame's size with width and height swapped.
+  const size = useElementSize(host);
+  useLayoutEffect(() => {
+    if (!el) return;
+    const sw = cssRotation % 180 !== 0;
+    Object.assign(el.style, cssRotation
+      ? { position: 'absolute', left: '50%', top: '50%', width: `${sw ? size.height : size.width}px`, height: `${sw ? size.width : size.height}px`, transform: `translate(-50%, -50%) rotate(${cssRotation}deg)` }
+      : { position: '', left: '', top: '', width: '', height: '', transform: '' });
+  }, [el, cssRotation, size.width, size.height]);
 
   const toggleMute = () => {
     if (!el) return;

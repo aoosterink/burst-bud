@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
-import { loadThumb, peekThumb } from './images';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from 'react';
+import { loadThumb, peekThumb, rotationOf, subscribeRotations } from './images';
 import type { MediaItem } from './types';
+import type { Rotation } from './rotate';
 
 export function useThumb(item: MediaItem | undefined): string | null {
   const [url, setUrl] = useState<string | null>(() => (item ? peekThumb(item) ?? null : null));
+  const rot = useRotation(item?.id);
   useEffect(() => {
     if (!item || item.kind === 'video') {
       setUrl(null);
@@ -20,7 +22,7 @@ export function useThumb(item: MediaItem | undefined): string | null {
     return () => {
       alive = false;
     };
-  }, [item]);
+  }, [item, rot]);
   return url;
 }
 
@@ -49,4 +51,9 @@ export function useObjectUrl(file: File | undefined) {
     return () => URL.revokeObjectURL(u);
   }, [file]);
   return url;
+}
+
+/** The user's quarter turn for an item; re-renders when it changes. */
+export function useRotation(id: string | undefined): Rotation {
+  return useSyncExternalStore(subscribeRotations, () => (id ? rotationOf(id) : 0));
 }

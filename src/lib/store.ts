@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useReducer } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer } from 'react';
 import { buildGroups } from './group';
+import { setRotations } from './images';
+import type { Rotation } from './rotate';
 import type { Filter, Group, MediaItem, Status } from './types';
 
 export interface Shoot {
@@ -12,12 +14,15 @@ export interface Shoot {
 interface UndoEntry {
   label: string;
   changes: Array<[string, Status]>; // id -> previous status
+  rotations?: Array<[string, Rotation]>; // id -> previous turn
   /** The photo on screen when the action happened; undo brings you back to it. */
   focusItem?: string;
 }
 
 interface State {
   status: Record<string, Status>;
+  /** Quarter turns clockwise the user gave a photo or video (absent = as the file shows it). */
+  rotation: Record<string, Rotation>;
   gapMs: number;
   filter: Filter;
   focusGroupId: string | null;
@@ -30,6 +35,7 @@ interface State {
 type Action =
   | { type: 'load'; saved: Saved }
   | { type: 'setStatus'; ids: string[]; to: Status; label: string; toast?: string; focusItem?: string }
+  | { type: 'rotate'; ids: string[]; to: Rotation; label: string; focusItem?: string }
   | { type: 'undo' }
   | { type: 'gap'; gapMs: number }
   | { type: 'filter'; filter: Filter }
@@ -40,6 +46,7 @@ type Action =
 
 const initial: State = {
   status: {},
+  rotation: {},
   gapMs: 1000,
   filter: 'active',
   focusGroupId: null,
@@ -72,6 +79,19 @@ function reducer(state: State, a: Action): State {
         toast: a.toast ? { id: ++toastSeq, text: a.toast, undoable: true } : state.toast,
       };
     }
+    case 'rotate': {
+      const rotations: Array<[string, Rotation]> = [];
+      const rotation = { ...state.rotation };
+      for (const id of a.ids) {
+        const prev = rotation[id] ?? 0;
+        if (prev === a.to) continue;
+        rotations.push([id, prev]);
+        if (a.to) rotation[id] = a.to;
+        else delete rotation[id];
+      }
+      if (!rotations.length) return state;
+      return { ...state, rotation, undo: [...state.undo.slice(-49), { label: a.label, changes: [], rotations, focusItem: a.focusItem }] };
+    }
     case 'undo': {
       const last = state.undo[state.undo.length - 1];
       if (!last) return state;
@@ -80,9 +100,15 @@ function reducer(state: State, a: Action): State {
         if (prev === 'review') delete status[id];
         else status[id] = prev;
       }
+      const rotation = { ...state.rotation };
+      for (const [id, prev] of last.rotations ?? []) {
+        if (prev) rotation[id] = prev;
+        else delete rotation[id];
+      }
       return {
         ...state,
         status,
+        rotation,
         undo: state.undo.slice(0, -1),
         toast: { id: ++toastSeq, text: `Undid: ${last.label}`, undoable: false },
       };
@@ -104,10 +130,10 @@ function reducer(state: State, a: Action): State {
 
 const storageKey = (s: Shoot) => `burst:v1:${s.rootName}:${s.items.length}`;
 
-type Saved = Pick<State, 'status' | 'gapMs' | 'focusGroupId' | 'cursor' | 'undo'>;
+type Saved = Pick<State, 'status' | 'rotation' | 'gapMs' | 'focusGroupId' | 'cursor' | 'undo'>;
 
 function readSaved(shoot: Shoot): Saved {
-  const empty: Saved = { status: {}, gapMs: 1000, focusGroupId: null, cursor: {}, undo: [] };
+  const empty: Saved = { status: {}, rotation: {}, gapMs: 1000, focusGroupId: null, cursor: {}, undo: [] };
   try {
     const raw = localStorage.getItem(storageKey(shoot));
     if (!raw) return empty;
@@ -116,8 +142,13 @@ function readSaved(shoot: Shoot): Saved {
     for (const [id, st] of Object.entries(parsed.status ?? {})) {
       if (shoot.byId.has(id) && (st === 'keep' || st === 'archived')) status[id] = st;
     }
+    const rotation: Record<string, Rotation> = {};
+    for (const [id, r] of Object.entries(parsed.rotation ?? {})) {
+      if (shoot.byId.has(id) && (r === 90 || r === 180 || r === 270)) rotation[id] = r;
+    }
     return {
       status,
+      rotation,
       gapMs: typeof parsed.gapMs === 'number' ? parsed.gapMs : 1000,
       focusGroupId: typeof parsed.focusGroupId === 'string' ? parsed.focusGroupId : null,
       cursor: parsed.cursor && typeof parsed.cursor === 'object' ? parsed.cursor : {},
@@ -150,8 +181,8 @@ export function useReview(shoot: Shoot | null, initialGapMs?: number) {
     if (!shoot || state === initial) return;
     const save = () => {
       try {
-        const { status, gapMs, focusGroupId, cursor, undo } = state;
-        localStorage.setItem(storageKey(shoot), JSON.stringify({ status, gapMs, focusGroupId, cursor, undo }));
+        const { status, rotation, gapMs, focusGroupId, cursor, undo } = state;
+        localStorage.setItem(storageKey(shoot), JSON.stringify({ status, rotation, gapMs, focusGroupId, cursor, undo }));
       } catch {
         /* storage unavailable or full: labels just won't survive a reload */
       }
@@ -165,6 +196,9 @@ export function useReview(shoot: Shoot | null, initialGapMs?: number) {
   }, [shoot, state]);
 
   const statusOf = useCallback((id: string): Status => state.status[id] ?? 'review', [state.status]);
+  const rotationOf = useCallback((id: string): Rotation => state.rotation[id] ?? 0, [state.rotation]);
+  // The image caches and players key on the turns (see images.ts).
+  useLayoutEffect(() => setRotations(state.rotation), [state.rotation]);
 
   const groups = useMemo(() => (shoot ? buildGroups(shoot.items, state.gapMs) : []), [shoot, state.gapMs]);
 
@@ -223,5 +257,5 @@ export function useReview(shoot: Shoot | null, initialGapMs?: number) {
     return 0;
   }, [focused, state.cursor, shoot]);
 
-  return { state, dispatch, groups, visibleGroups, focused, frameIndex, counts, statusOf };
+  return { state, dispatch, groups, visibleGroups, focused, frameIndex, counts, statusOf, rotationOf };
 }

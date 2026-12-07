@@ -147,7 +147,7 @@
 .mini.fresh *, .mini.fresh *::before, .mini.fresh *::after { transition: none !important; animation: none !important; }
 
 /* Zoom demo: the photo fills with a close crop. */
-.mini-photo { overflow: hidden; }
+.mini-photo { overflow: hidden; transition: rotate 420ms var(--ease-out), scale 420ms var(--ease-out); }
 .mini-photo::before { transition: background-size 600ms var(--ease-out); }
 .mini-photo.zoomed::before { background-size: auto 520%; }
 .mini-photo.zoomed .mini-pill { background: var(--bg); color: var(--text); }

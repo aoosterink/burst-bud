@@ -37,3 +37,11 @@
 .save-blocked b { color: var(--text); font-weight: 500; }
 .save-blocked a { display: inline-block; margin-top: 10px; color: var(--accent-fg); font-weight: 500; text-decoration: none; }
 .save-blocked a:hover { text-decoration: underline; }
+
+/* Rotated picks that won't show rotated everywhere */
+.save-notes {
+  margin-top: 16px; padding: 12px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.5;
+  background: rgb(var(--tint) / 0.04); box-shadow: inset 0 0 0 1px rgb(var(--tint) / 0.1);
+}
+.save-notes strong { display: block; margin-bottom: 4px; font-weight: 600; }
+.save-notes ul { margin: 0; padding-left: 18px; color: var(--muted); }

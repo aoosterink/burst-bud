@@ -1,4 +1,6 @@
 import type { MediaItem } from './types';
+import { rotateItemFile, rotateSupport, type Rotation } from './rotate';
+import { rotationOf } from './images';
 
 /**
  * Video elements live in a small pool keyed by item id, outside React. The focused video and
@@ -7,12 +9,22 @@ import type { MediaItem } from './types';
  * into the stage. Leaving a video remembers where it was.
  */
 
-interface Entry {
+export interface VideoEntry {
   el: HTMLVideoElement;
-  url: string;
+  url: string | null;
+  /** Resolves once the element has its source. */
+  ready: Promise<void>;
+  /**
+   * Turn still to apply on screen with CSS. MP4 / MOV play from a copy with the turn in
+   * the file itself (the browser shows it upright); other formats can't carry it.
+   */
+  cssRotation: Rotation;
+  dropped: boolean;
 }
 
-const pool = new Map<string, Entry>();
+/** Keyed by item id and turn: turning a video swaps in a new element. */
+const pool = new Map<string, VideoEntry>();
+const keyOf = (id: string, rot: Rotation) => `${id}@${rot}`;
 /** Playback position of videos whose element was dropped from the pool. */
 const positions = new Map<string, number>();
 
@@ -35,39 +47,56 @@ export function setMutedPref(muted: boolean) {
   }
 }
 
-export function videoFor(item: MediaItem): HTMLVideoElement {
-  const hit = pool.get(item.id);
-  if (hit) return hit.el;
+export function videoFor(item: MediaItem): VideoEntry {
+  const rot = rotationOf(item.id);
+  const key = keyOf(item.id, rot);
+  const hit = pool.get(key);
+  if (hit) return hit;
   const el = document.createElement('video');
   el.preload = 'auto';
   el.playsInline = true;
   el.disablePictureInPicture = true;
   el.muted = mutedPref;
-  const url = URL.createObjectURL(item.file);
   const resume = positions.get(item.id);
   if (resume) el.addEventListener('loadedmetadata', () => (el.currentTime = resume), { once: true });
-  el.src = url;
-  pool.set(item.id, { el, url });
-  return el;
+  const entry: VideoEntry = { el, url: null, ready: Promise.resolve(), cssRotation: rot, dropped: false };
+  const load = (file: Blob) => {
+    if (entry.dropped) return;
+    entry.url = URL.createObjectURL(file);
+    el.src = entry.url;
+  };
+  if (rot && rotateSupport(item.file.name) === 'lossless') {
+    entry.ready = rotateItemFile(item.id, item.file, rot).then(({ file, outcome }) => {
+      if (outcome === 'rotated') entry.cssRotation = 0;
+      load(file);
+    });
+  } else load(item.file);
+  pool.set(key, entry);
+  return entry;
 }
 
-function drop(id: string) {
-  const e = pool.get(id);
-  if (!e) return;
-  e.el.pause();
-  if (e.el.currentTime && !e.el.ended) positions.set(id, e.el.currentTime);
+/** Remember where a video was, for when it comes back (in a new element, e.g. after turning it). */
+export function rememberPosition(id: string, el: HTMLVideoElement) {
+  if (el.currentTime && !el.ended) positions.set(id, el.currentTime);
   else positions.delete(id);
+}
+
+function drop(key: string) {
+  const e = pool.get(key);
+  if (!e) return;
+  e.dropped = true;
+  e.el.pause();
   e.el.remove();
   e.el.removeAttribute('src');
   e.el.load();
-  URL.revokeObjectURL(e.url);
-  pool.delete(id);
+  if (e.url) URL.revokeObjectURL(e.url);
+  pool.delete(key);
 }
 
 /** Keep (and start buffering) elements for these videos; drop all others. */
 export function retainVideos(items: MediaItem[]) {
-  const keep = new Set(items.map((i) => i.id));
-  for (const id of [...pool.keys()]) if (!keep.has(id)) drop(id);
+  const keep = new Set(items.map((i) => keyOf(i.id, rotationOf(i.id))));
+  for (const key of [...pool.keys()]) if (!keep.has(key)) drop(key);
   for (const it of items) videoFor(it);
 }
 

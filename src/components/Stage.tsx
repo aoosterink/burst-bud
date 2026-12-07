@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { aspectOf, loadFull, loadPreview, loadThumb, naturalSizeOf, peekFull, peekPreview, prefetchAround, setPreviewWidth } from '../lib/images';
-import { useElementSize, useThumb } from '../lib/hooks';
+import { useElementSize, useRotation, useThumb } from '../lib/hooks';
 import { retainVideos } from '../lib/video';
 import { VideoPlayer } from './VideoPlayer';
 import type { VisibleGroup } from '../lib/store';
@@ -54,6 +54,13 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
   const [zoom, setZoom] = useState<Zoom | null>(null);
   if (nav.id !== focused.id) {
     setNav({ id: focused.id, gi, dir: gi > nav.gi ? 1 : -1 });
+    if (zoom) setZoom(null);
+  }
+  // Turning the photo goes back to fit.
+  const rotation = useRotation(current.id);
+  const [shownRotation, setShownRotation] = useState(rotation);
+  if (shownRotation !== rotation) {
+    setShownRotation(rotation);
     if (zoom) setZoom(null);
   }
   const enterClass = nav.dir > 0 ? 'from-right' : nav.dir < 0 ? 'from-left' : 'fade-in';
@@ -184,7 +191,7 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
   // Keep the video on screen and the neighbouring videos buffered, so arriving on one starts at once.
   useEffect(() => {
     retainVideos([focused, prev, next].filter((g) => g?.kind === 'video').map((g) => g!.visible[0]));
-  }, [focused, prev, next]);
+  }, [focused, prev, next, rotation]);
   useEffect(() => () => retainVideos([]), []);
 
   // Hold + slide to seek ---------------------------------------------------
@@ -470,6 +477,7 @@ const Sliver = memo(function Sliver({ item, status, style, onClick }: { item: Me
 
 function PreviewCanvas({ item, width, height, view, onAspect }: { item: MediaItem; width: number; height: number; view: Zoom | null; onAspect: (a: number) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const rotation = useRotation(item.id);
   const [missing, setMissing] = useState(false);
   /** What's painted now: a full-size bitmap is never replaced by a smaller preview. */
   const painted = useRef<{ id: string; full: boolean } | null>(null);
@@ -488,7 +496,7 @@ function PreviewCanvas({ item, width, height, view, onAspect }: { item: MediaIte
       const c = canvas.current;
       if (!c) return;
       const p = painted.current;
-      if (!full && p?.id === item.id && p.full && view) return;
+      if (!full && p?.id === `${item.id}@${rotation}` && p.full && view) return;
       const ctx = c.getContext('2d')!;
       const a = bmp.width / bmp.height;
       // Fit inside the frame, then zoom around the view centre.
@@ -501,7 +509,7 @@ function PreviewCanvas({ item, width, height, view, onAspect }: { item: MediaIte
         ctx.imageSmoothingQuality = 'high';
         ctx.clearRect(0, 0, c.width, c.height);
         ctx.drawImage(bmp, c.width / 2 - (view?.x ?? 0.5) * zw, c.height / 2 - (view?.y ?? 0.5) * zh, zw, zh);
-        painted.current = { id: item.id, full };
+        painted.current = { id: `${item.id}@${rotation}`, full };
         setMissing(false);
         onAspect(a);
       } catch {
@@ -527,7 +535,8 @@ function PreviewCanvas({ item, width, height, view, onAspect }: { item: MediaIte
     return () => {
       alive = false;
     };
-  }, [item, width, height, view, onAspect]);
+    // rotation: the image caches key on it, so a turn loads (and paints) the turned picture.
+  }, [item, width, height, view, onAspect, rotation]);
 
   return (
     <>

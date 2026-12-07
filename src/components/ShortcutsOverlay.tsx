@@ -21,13 +21,15 @@ interface Mini {
   tap: number | null; // Overview cell being clicked
   toast: string | null;
   zoom: boolean;
+  /** Quarter turns shown on the photo (rotate demo). */
+  rot: number;
   /** Focus-mode demos: the app's bars and the browser's own chrome around the timeline. */
   chrome: { bars: boolean; browser: boolean } | null;
   /** Just reset for a new loop: jump there without animating. */
   fresh: boolean;
 }
 
-const BASE: Mini = { frame: 3, kept: [], sweep: 'none', burst: 0, dir: 1, view: 'timeline', key: null, keyDown: false, pointer: null, pill: null, tap: null, toast: null, zoom: false, chrome: null, fresh: true };
+const BASE: Mini = { frame: 3, kept: [], sweep: 'none', burst: 0, dir: 1, view: 'timeline', key: null, keyDown: false, pointer: null, pill: null, tap: null, toast: null, zoom: false, rot: 0, chrome: null, fresh: true };
 
 type Step = [at: number, patch: Partial<Mini>];
 
@@ -170,6 +172,14 @@ const GROUPS: Array<{ title: string; items: Shortcut[] }> = [
         hint: 'Or double-click. Pinch to zoom, drag to look around; stays zoomed as you step frames',
         length: 5000,
         steps: [...press(600, 'Z', { zoom: true, pill: '100%' }), ...press(1800, '→', { frame: 4 }), ...press(2600, '→', { frame: 5 }), ...press(3700, 'Z', { zoom: false, pill: null })],
+      },
+      {
+        id: 'rotate',
+        keys: ['R'],
+        label: 'Rotate the burst',
+        hint: '⇧R the other way, ⌥R only this photo. Saved copies come out rotated',
+        length: 4200,
+        steps: [...press(700, 'R', { rot: 90 }), ...press(1700, 'R', { rot: 180 }), ...press(2700, '⇧ R', { rot: 90 }), [3500, { rot: 0 }]],
       },
       {
         id: 'focus',
@@ -328,7 +338,12 @@ function MiniStage({ mini, help, showBurst }: { mini: Mini; help: boolean; showB
                 {frame + k < n && <MiniTile frame={frame + k} burst={mini.burst} className={`mini-sliver right${kept(frame + k) ? ' kept' : ''}`} style={{ ['--k' as string]: k }} />}
               </span>
             ))}
-            <MiniTile frame={frame} burst={mini.burst} className={`mini-photo${kept(frame) ? ' kept' : ''}${mini.zoom ? ' zoomed' : ''}`}>
+            <MiniTile
+              frame={frame}
+              burst={mini.burst}
+              className={`mini-photo${kept(frame) ? ' kept' : ''}${mini.zoom ? ' zoomed' : ''}`}
+              style={mini.rot ? { rotate: `${mini.rot}deg`, scale: mini.rot % 180 ? '0.66' : '1' } : undefined}
+            >
               {kept(frame) && <span className="mini-badge" key={`k${frame}`}>✓ Kept</span>}
               {mini.pill && <span className="mini-pill">{mini.pill}</span>}
               {mini.pointer && (
