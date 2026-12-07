@@ -186,3 +186,11 @@
   box-shadow: inset 0 0 0 1px rgb(var(--tint) / 0.08);
 }
 .import-theme:hover { background: var(--card); }
+
+/* Version, bottom-left: opens the changelog. */
+.import-version {
+  position: absolute; left: 16px; bottom: 14px; z-index: 6; padding: 4px 8px; border-radius: 6px;
+  font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted);
+  transition: color 150ms var(--ease-out), background 150ms var(--ease-out);
+}
+.import-version:hover { color: var(--text); background: var(--glass); }

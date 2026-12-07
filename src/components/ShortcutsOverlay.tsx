@@ -1,6 +1,16 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import './ShortcutsOverlay.css';
 
+/*
+ * The demos are crops of one photo. Fetch it as soon as the app loads and keep it as a blob,
+ * so the demos still show when the page outlives its server (the app runs entirely in the
+ * browser, so a stopped dev server or a dropped connection goes unnoticed until now).
+ */
+fetch('/assets/demo-surf.webp')
+  .then((r) => (r.ok ? r.blob() : null))
+  .then((b) => b && document.documentElement.style.setProperty('--demo-img', `url(${URL.createObjectURL(b)})`))
+  .catch(() => {});
+
 /* ============================================================================
  * Shortcuts overlay: the list on the left, a slowed-down demo of the hovered
  * shortcut on the right, played in a miniature timeline built from the shoot's
@@ -58,7 +68,7 @@ const GROUPS: Array<{ title: string; items: Shortcut[] }> = [
         id: 'archive',
         keys: ['A'],
         label: 'Archive the rest of the burst',
-        hint: 'Everything not kept goes, keepers stay',
+        hint: 'Everything not kept goes, keepers stay. Nothing left to archive? A restores them',
         start: { kept: [3] },
         length: 3800,
         steps: [...press(700, 'A', { sweep: 'sweeping' }), [1700, { sweep: 'gone' }]],
@@ -177,7 +187,7 @@ const GROUPS: Array<{ title: string; items: Shortcut[] }> = [
         id: 'rotate',
         keys: ['R'],
         label: 'Rotate the burst',
-        hint: '⇧R the other way, ⌥R only this photo. Saved copies come out rotated',
+        hint: '⇧R the other way, ⌥R only this photo (or the burst, see settings). Saved copies come out rotated',
         length: 4200,
         steps: [...press(700, 'R', { rot: 90 }), ...press(1700, 'R', { rot: 180 }), ...press(2700, '⇧ R', { rot: 90 }), [3500, { rot: 0 }]],
       },

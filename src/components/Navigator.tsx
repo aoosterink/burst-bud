@@ -2,7 +2,8 @@ import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { useThumb } from '../lib/hooks';
 import type { VisibleGroup } from '../lib/store';
 import type { Status } from '../lib/types';
-import { clockTime, plural } from '../lib/format';
+import { plural } from '../lib/format';
+import { groupWhen } from '../lib/group';
 
 interface Props {
   groups: VisibleGroup[];
@@ -135,7 +136,7 @@ export function Navigator({ groups, focusedId, frameFraction, labels, statusOf, 
               data-id={g.id}
               className={`bar ${g.kind}${on ? ' on' : ''}${done ? ' done' : ''}${allArchived ? ' archived' : ''}${kept ? ' has-kept' : ''}`}
               style={{ flexGrow: g.kind === 'video' ? 0 : Math.sqrt(g.visible.length) }}
-              title={`${labels.get(g.id)} · ${plural(g.visible.length, g.kind === 'video' ? 'video' : 'photo')} · ${clockTime(g.start)}`}
+              title={`${labels.get(g.id)} · ${plural(g.visible.length, g.kind === 'video' ? 'video' : 'photo')} · ${groupWhen(g)}`}
               role="button"
               aria-label={`${labels.get(g.id)}, ${plural(g.visible.length, 'item')}`}
               aria-current={on || undefined}

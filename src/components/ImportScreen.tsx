@@ -15,6 +15,8 @@ import type { Shoot } from '../lib/store';
 import { plural, shortDate } from '../lib/format';
 import type { SavedSession } from '../lib/session';
 import { GapControl, GapIcon } from './GapControl';
+import { APP_VERSION } from '../changelog';
+import { openChangelog } from './WhatsNew';
 import './ImportScreen.css';
 import { SOURCE_URL } from '../lib/links';
 
@@ -209,6 +211,9 @@ export function ImportScreen({ onOpen, resume }: Props) {
       onDrop={onDrop}
     >
       <ThemeToggle className="icon-btn import-theme" />
+      <button className="import-version" onClick={openChangelog} title="What’s new">
+        v{APP_VERSION}
+      </button>
       <div className="drop-veil" aria-hidden>
         <span>Drop the folder to import</span>
       </div>
@@ -278,7 +283,7 @@ export function ImportScreen({ onOpen, resume }: Props) {
           {loaded && <p className="accent small">{plural(burstCount, 'burst')} detected</p>}
           <p className="muted small">
             You can adjust this later.
-            {noExif > 0 && ` ${plural(noExif, 'photo')} had no capture time in EXIF; using file dates for those.`}
+            {noExif > 0 && ` ${plural(noExif, 'photo')} had no capture date, so ${noExif === 1 ? 'it goes' : 'they go'} in a “No date” group at the end.`}
           </p>
 
           <button className="primary wide" onClick={open} disabled={!loaded || !included.length}>

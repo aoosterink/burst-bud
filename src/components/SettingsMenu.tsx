@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { setSetting, useSettings, type Settings } from '../lib/settings';
+import { APP_VERSION } from '../changelog';
+import { openChangelog } from './WhatsNew';
 
-const ROWS: Array<{ key: keyof Settings; label: string; hint: string }> = [
-  { key: 'autoplay', label: 'Play videos automatically', hint: 'As soon as you get to one. Off: press P or click to play' },
+const ROWS: Array<{ key: keyof Settings; label: string; hint: string; section?: string }> = [
+  { key: 'autoplay', section: 'Videos', label: 'Play videos automatically', hint: 'As soon as you get to one. Off: press P or click to play' },
   { key: 'sound', label: 'Start videos with sound', hint: 'M mutes and unmutes, and changes this too' },
+  { key: 'rotateOne', section: 'Rotate', label: 'Rotate only the photo you’re on', hint: 'R turns just this one; ⌥R turns the whole burst. Off: the other way round' },
 ];
 
 /** Gear button with the viewer's settings (kept in this browser). */
@@ -32,15 +35,14 @@ export function SettingsMenu() {
     <div className="settings" ref={wrap}>
       <button className="icon-btn" onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open} aria-pressed={open} title="Settings" aria-label="Settings">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" />
-          <circle cx="10" cy="4.5" r="1.5" />
-          <circle cx="6" cy="11.5" r="1.5" />
+          <path d="M12.86 8.60 L14.53 9.48 L13.67 11.57 L11.86 11.01 L11.01 11.86 L11.57 13.67 L9.48 14.53 L8.60 12.86 L7.40 12.86 L6.52 14.53 L4.43 13.67 L4.99 11.86 L4.14 11.01 L2.33 11.57 L1.47 9.48 L3.14 8.60 L3.14 7.40 L1.47 6.52 L2.33 4.43 L4.14 4.99 L4.99 4.14 L4.43 2.33 L6.52 1.47 L7.40 3.14 L8.60 3.14 L9.48 1.47 L11.57 2.33 L11.01 4.14 L11.86 4.99 L13.67 4.43 L14.53 6.52 L12.86 7.40Z" />
+          <circle cx="8" cy="8" r="2.1" />
         </svg>
       </button>
       {open && (
         <div className="settings-panel" role="dialog" aria-label="Settings">
-          <span className="settings-title">Videos</span>
-          {ROWS.map((r) => (
+          {ROWS.map((r) => [
+            r.section && <span key={r.section} className="settings-title">{r.section}</span>,
             <button key={r.key} className={`switch settings-row${settings[r.key] ? ' on' : ''}`} role="switch" aria-checked={settings[r.key]} onClick={() => setSetting(r.key, !settings[r.key])}>
               <span className="switch-track" aria-hidden>
                 <span className="switch-thumb" />
@@ -49,9 +51,21 @@ export function SettingsMenu() {
                 {r.label}
                 <span className="muted">{r.hint}</span>
               </span>
+            </button>,
+          ])}
+          <p className="settings-foot muted">
+            <span>Saved in this browser.</span>
+            <span className="settings-version">v{APP_VERSION}</span>
+            <button
+              className="link"
+              onClick={() => {
+                setOpen(false);
+                openChangelog();
+              }}
+            >
+              What’s new
             </button>
-          ))}
-          <p className="settings-foot muted">Saved in this browser.</p>
+          </p>
         </div>
       )}
     </div>

@@ -4,16 +4,20 @@ import { useSyncExternalStore } from 'react';
  * The viewer's own settings, kept in this browser (localStorage), not per shoot.
  *  - autoplay: a video starts playing as soon as you get to it
  *  - sound: videos start with sound. M (mute) changes this too, so a mute is remembered.
+ *  - archiveOne (developer option): A archives only the photo you're on, ⇧A the rest of the burst
+ *  - rotateOne: R turns only the photo you're on, and ⌥R the whole burst (instead of the other way round)
  */
 export interface Settings {
   autoplay: boolean;
   sound: boolean;
+  rotateOne: boolean;
+  archiveOne: boolean;
 }
 
 const KEY = 'burst:settings';
 /** Before settings existed, the mute choice was stored on its own. */
 const OLD_MUTED_KEY = 'burst:muted';
-const DEFAULTS: Settings = { autoplay: true, sound: true };
+const DEFAULTS: Settings = { autoplay: true, sound: true, rotateOne: false, archiveOne: false };
 
 function read(): Settings {
   try {
@@ -22,6 +26,8 @@ function read(): Settings {
       return {
         autoplay: typeof saved.autoplay === 'boolean' ? saved.autoplay : DEFAULTS.autoplay,
         sound: typeof saved.sound === 'boolean' ? saved.sound : DEFAULTS.sound,
+        rotateOne: typeof saved.rotateOne === 'boolean' ? saved.rotateOne : DEFAULTS.rotateOne,
+        archiveOne: typeof saved.archiveOne === 'boolean' ? saved.archiveOne : DEFAULTS.archiveOne,
       };
     }
     return { ...DEFAULTS, sound: localStorage.getItem(OLD_MUTED_KEY) !== '1' };

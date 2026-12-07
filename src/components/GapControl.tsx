@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { stepGap } from '../lib/format';
+import { GAP_MAX, stepGap } from '../lib/format';
 
 interface Props {
   valueMs: number;
@@ -28,7 +28,19 @@ export function GapIcon() {
   );
 }
 
-const fmt = (ms: number) => String(Math.round(ms) / 1000);
+/** Whole minutes show as minutes ("5" min); anything else in seconds ("1.5" s). */
+const inMinutes = (ms: number) => ms >= 60_000 && ms % 60_000 === 0;
+const fmt = (ms: number) => String(inMinutes(ms) ? ms / 60_000 : Math.round(ms) / 1000);
+
+/** "90", "1.5", "2m", "2 min", "30s": a bare number is read in the unit shown next to it. */
+function parse(text: string, minutes: boolean): number | null {
+  const m = text.trim().replace(',', '.').match(/^(\d*\.?\d+)\s*(s|sec|m|min)?$/i);
+  if (!m) return null;
+  const n = Number(m[1]);
+  const unit = m[2]?.toLowerCase();
+  const asMin = unit ? unit.startsWith('m') : minutes;
+  return n > 0 ? n * (asMin ? 60_000 : 1000) : null;
+}
 
 /** "Gap between groups": type a value in seconds, or nudge it with − / +. */
 export function GapControl({ valueMs, onChange, label, icon, className = '' }: Props) {
@@ -36,9 +48,9 @@ export function GapControl({ valueMs, onChange, label, icon, className = '' }: P
   useEffect(() => setText(fmt(valueMs)), [valueMs]);
 
   function commit() {
-    const s = Number(text.replace(',', '.'));
-    if (Number.isFinite(s) && s > 0) onChange(Math.round(Math.min(600, Math.max(0.01, s)) * 1000));
-    else setText(fmt(valueMs));
+    const ms = parse(text, inMinutes(valueMs));
+    if (ms !== null) onChange(Math.round(Math.min(GAP_MAX, Math.max(10, ms))));
+    setText(fmt(valueMs));
   }
 
   return (
@@ -68,9 +80,9 @@ export function GapControl({ valueMs, onChange, label, icon, className = '' }: P
               onChange(stepGap(valueMs, e.key === 'ArrowUp' ? 1 : -1));
             }
           }}
-          aria-label="Gap between groups in seconds"
+          aria-label={`Gap between groups in ${inMinutes(valueMs) ? 'minutes' : 'seconds'}`}
         />
-        <span>s</span>
+        <span>{inMinutes(valueMs) ? 'min' : 's'}</span>
       </label>
       <button type="button" onClick={() => onChange(stepGap(valueMs, 1))} aria-label="Longer gap">+</button>
     </div>

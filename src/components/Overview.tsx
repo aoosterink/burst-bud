@@ -4,7 +4,8 @@ import { loadThumb, peekThumb } from '../lib/images';
 import { useRotation } from '../lib/hooks';
 import type { VisibleGroup } from '../lib/store';
 import type { MediaItem, Status } from '../lib/types';
-import { clockTime, plural, seconds } from '../lib/format';
+import { duration, plural } from '../lib/format';
+import { groupTitle, groupWhen } from '../lib/group';
 
 interface Props {
   groups: VisibleGroup[];
@@ -72,9 +73,9 @@ export function Overview({ groups, labels, focusedId, currentItemId, statusOf, k
         return (
           <section key={g.id} className={`ov-group${g.id === focusedId ? ' on' : ''}${kept > 0 ? ' has-kept' : ''}`} data-group={g.id}>
             <header className="ov-head">
-              <span className="eyebrow">{g.kind === 'video' ? `VIDEO ${label}` : `BURST ${label}`}</span>
-              <strong>{clockTime(g.start)}</strong>
-              {g.kind === 'photo' && g.items.length > 1 && <span className="muted">{seconds(g.end - g.start)}</span>}
+              <span className="eyebrow">{groupTitle(g, label)}</span>
+              <strong>{groupWhen(g)}</strong>
+              {g.kind === 'photo' && !g.undated && g.items.length > 1 && <span className="muted">{duration(g.end - g.start)}</span>}
               {folder && <span className="muted ov-folder">{folder.split('/').join(' / ')}</span>}
               {unkept.length > 0 && !keptOnly && (
                 <button

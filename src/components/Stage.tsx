@@ -5,7 +5,8 @@ import { retainVideos } from '../lib/video';
 import { VideoPlayer } from './VideoPlayer';
 import type { VisibleGroup } from '../lib/store';
 import type { MediaItem, Status } from '../lib/types';
-import { clockTime, seconds } from '../lib/format';
+import { duration, shortDate } from '../lib/format';
+import { groupWhen } from '../lib/group';
 
 interface Props {
   groups: VisibleGroup[];
@@ -58,11 +59,26 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
   }
   // Turning the photo goes back to fit.
   const rotation = useRotation(current.id);
-  const [shownRotation, setShownRotation] = useState(rotation);
-  if (shownRotation !== rotation) {
-    setShownRotation(rotation);
+  const [shownRotation, setShownRotation] = useState({ id: current.id, r: rotation, turn: 0, dir: 1 });
+  if (shownRotation.id !== current.id) setShownRotation({ ...shownRotation, id: current.id, r: rotation });
+  else if (shownRotation.r !== rotation) {
+    // A quarter turn back (270° on the clock) is counter-clockwise.
+    const dir = (rotation - shownRotation.r + 360) % 360 === 270 ? -1 : 1;
+    setShownRotation({ id: current.id, r: rotation, turn: shownRotation.turn + 1, dir });
     if (zoom) setZoom(null);
   }
+  // A small, quick twist of the picture so a turn reads as a turn.
+  const crestRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!shownRotation.turn || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const els = crestRef.current?.querySelectorAll<HTMLElement>(':scope > canvas, :scope > .thumb-backdrop, :scope > .video-player');
+    els?.forEach((el) =>
+      el.animate(
+        [{ transform: `rotate(${-shownRotation.dir * 14}deg) scale(0.94)`, opacity: 0.5 }, { transform: 'none', opacity: 1 }],
+        { duration: 170, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+      ),
+    );
+  }, [shownRotation.turn, shownRotation.dir]);
   const enterClass = nav.dir > 0 ? 'from-right' : nav.dir < 0 ? 'from-left' : 'fade-in';
 
   // Brief ring when the current photo becomes kept (not when you scrub onto a kept one).
@@ -87,12 +103,24 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
   const photoTop = HEAD_H + Math.max(0, (H - STRIP_H - HEAD_H - photoH) / 2);
   const midY = photoTop + photoH / 2;
   const side = Math.max(0, (W - photoW) / 2);
+  // The space between this burst and its neighbours is laid out once, for a 3:2 landscape
+  // frame, and kept the same for every photo: the neighbours sit that far from the frame's
+  // edge (closer in on a portrait photo), at the same size. Only a frame wider than 3:2 makes
+  // the band shrink to fit.
+  const refH = Math.max(160, Math.min(H - STRIP_H - HEAD_H - 20, (W - 2 * minSide) / 1.5));
+  /** Width of the band either side of the frame: slivers, the gap with its time label, the neighbour. */
+  const band = Math.min(side, Math.max(0, (W - refH * 1.5) / 2));
   // Room on the line between bursts for the time label; neighbours and frame slivers share the rest.
   const markW = gapMs !== undefined ? GAP_MARK_W : 0;
-  const neighbourW = Math.min((side - markW) * 0.55, 280);
-  const step = Math.max(3, Math.min(34, (side - neighbourW - markW) / (SLIVERS + 1)));
+  const neighbourW = Math.min((band - markW) * 0.55, 280);
+  const neighbourH = Math.min(photoH, refH) * 0.62;
+  const step = Math.max(3, Math.min(34, (band - neighbourW - markW) / (SLIVERS + 1)));
   /** Free line between a neighbour and the frame slivers, the same on both sides. */
-  const gapLeftW = side - SLIVERS * step - neighbourW;
+  const gapLeftW = band - SLIVERS * step - neighbourW;
+  /** Distance from the frame's edge to the time label's centre, and to the neighbour's outer edge. */
+  const markOff = SLIVERS * step + gapLeftW / 2;
+  const leftX = cx - photoW / 2 - band;
+  const rightX = cx + photoW / 2 + band - neighbourW;
   // A narrow (portrait) frame still gets a readable header.
   const headW = Math.min(W - 24, Math.max(photoW, 460));
 
@@ -305,20 +333,20 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
           <div className="layer nb-layer" key={`nb:${focused.id}:${viewKey}`}>
 
           {prev && (
-            <Neighbour group={prev} label={burstLabel(prev)} statusOf={statusOf} x={0} w={neighbourW} midY={midY} h={photoH * 0.62} onClick={() => onFocus(prev.id)} side="left" />
+            <Neighbour group={prev} label={burstLabel(prev)} statusOf={statusOf} x={leftX} w={neighbourW} midY={midY} h={neighbourH} onClick={() => onFocus(prev.id)} side="left" />
           )}
           {next && (
-            <Neighbour group={next} label={burstLabel(next)} statusOf={statusOf} x={W - neighbourW} w={neighbourW} midY={midY} h={photoH * 0.62} onClick={() => onFocus(next.id)} side="right" />
+            <Neighbour group={next} label={burstLabel(next)} statusOf={statusOf} x={rightX} w={neighbourW} midY={midY} h={neighbourH} onClick={() => onFocus(next.id)} side="right" />
           )}
 
           {/* How far apart this burst and its neighbours are, on the line between them. */}
           {gapMs !== undefined && (
             <>
               {prev && gapLeftW >= GAP_MARK_W && splitByGap(prev, focused, gapMs) && (
-                <GapMark x={neighbourW + gapLeftW / 2} y={midY} apartMs={focused.start - prev.end} gapMs={gapMs} />
+                <GapMark x={cx - photoW / 2 - markOff} y={midY} apartMs={focused.start - prev.end} gapMs={gapMs} />
               )}
               {next && gapLeftW >= GAP_MARK_W && splitByGap(focused, next, gapMs) && (
-                <GapMark x={W - neighbourW - gapLeftW / 2} y={midY} apartMs={next.start - focused.end} gapMs={gapMs} />
+                <GapMark x={cx + photoW / 2 + markOff} y={midY} apartMs={next.start - focused.end} gapMs={gapMs} />
               )}
             </>
           )}
@@ -357,14 +385,16 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
                 )}
               </div>
               <h2>
-                {clockTime(focused.start)}
-                {focused.kind === 'photo' && n > 1 && <span className="muted"> · {seconds(focused.end - focused.start)}</span>}
+                {groupWhen(focused)}
+                {!focused.undated && <span className="crest-date">{shortDate(current.time)}</span>}
+                {focused.kind === 'photo' && !focused.undated && n > 1 && <span className="muted"> · {duration(focused.end - focused.start)}</span>}
               </h2>
             </div>
             <CopyName name={current.name} path={current.id} raw={!!current.raw} />
           </div>
 
           <div
+            ref={crestRef}
             className={`crest${statusOf(current.id) === 'keep' ? ' kept' : ''}${statusOf(current.id) === 'archived' ? ' archived' : ''}`}
             style={{ left: cx - photoW / 2, top: photoTop, width: photoW, height: photoH }}
             onPointerDown={pointerDown}
@@ -577,22 +607,22 @@ function Neighbour({ group, label, statusOf, x, w, midY, h, onClick, side }: { g
       </span>
       <span className="n-label" style={{ left: coverLeft - x, top: midY + ch / 2 + 16 }}>
         <span>{label}</span>
-        <span className="muted small">{clockTime(group.start)}</span>
+        <span className="muted small">{groupWhen(group)}</span>
       </span>
     </button>
   );
 }
 
-const GAP_MARK_W = 56;
+const GAP_MARK_W = 64;
 
 /** Only where the gap setting made the split (not a video or a change of folder). */
 const splitByGap = (a: VisibleGroup, b: VisibleGroup, gapMs: number) =>
-  a.kind === 'photo' && b.kind === 'photo' && a.visible[0]?.folder === b.visible[0]?.folder && b.start - a.end > gapMs;
+  a.kind === 'photo' && b.kind === 'photo' && !a.undated && !b.undated && a.visible[0]?.folder === b.visible[0]?.folder && b.start - a.end > gapMs;
 
 function GapMark({ x, y, apartMs, gapMs }: { x: number; y: number; apartMs: number; gapMs: number }) {
-  const apart = seconds(Math.max(0, apartMs));
+  const apart = duration(Math.max(0, apartMs));
   return (
-    <span className="gap-mark" style={{ left: x, top: y }} title={`${apart} between these bursts. A new burst starts after ${seconds(gapMs)}.`}>
+    <span className="gap-mark" style={{ left: x, top: y }} title={`${apart} between these bursts. A new burst starts after ${duration(gapMs)}.`}>
       {apart}
     </span>
   );

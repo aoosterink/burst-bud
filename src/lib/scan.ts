@@ -73,6 +73,13 @@ function splitPath(path: string) {
   return { folder, name, base: dot === -1 ? name : name.slice(0, dot) };
 }
 
+/**
+ * A camera whose clock was never set writes `0000:00:00 00:00:00`, which exifr turns into a
+ * date in 1899. Treat anything before 1900 (or unparseable) as no date at all.
+ */
+export const isRealDate = (d: unknown): d is Date =>
+  d instanceof Date && !Number.isNaN(d.getTime()) && d.getFullYear() >= 1900;
+
 /** Read the capture time, with sub-second precision when the camera wrote it. */
 async function captureTime(file: File): Promise<{ time: number; exif: boolean }> {
   try {
@@ -80,8 +87,8 @@ async function captureTime(file: File): Promise<{ time: number; exif: boolean }>
       pick: ['DateTimeOriginal', 'SubSecTimeOriginal', 'CreateDate', 'SubSecTimeDigitized'],
       reviveValues: true,
     });
-    const date: Date | undefined = tags?.DateTimeOriginal ?? tags?.CreateDate;
-    if (date instanceof Date && !Number.isNaN(date.getTime())) {
+    const date = [tags?.DateTimeOriginal, tags?.CreateDate].find(isRealDate);
+    if (date) {
       const sub = tags?.SubSecTimeOriginal ?? tags?.SubSecTimeDigitized;
       let ms = 0;
       if (sub !== undefined && sub !== null) {

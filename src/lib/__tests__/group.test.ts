@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildGroups, sortByCapture } from '../group';
+import { isRealDate } from '../scan';
 import type { MediaItem } from '../types';
 
 const item = (id: string, time: number, extra: Partial<MediaItem> = {}): MediaItem => ({
@@ -34,5 +35,28 @@ describe('buildGroups', () => {
   });
   it('sorts same-second frames by file name numerically', () => {
     expect(sortByCapture([item('IMG_10', 0), item('IMG_9', 0)]).map((i) => i.id)).toEqual(['IMG_9', 'IMG_10']);
+  });
+  it('photos without a capture date go into one No date group at the end, by file name', () => {
+    const nd = { exifTime: false };
+    const shots = sortByCapture([
+      item('P10', 0, nd), item('P9', 0, nd), item('a', 5000), item('P11', 0, nd), item('b', 5100),
+    ]);
+    const g = buildGroups(shots, 1000);
+    expect(g.map((x) => [x.items, !!x.undated])).toEqual([[['a', 'b'], false], [['P9', 'P10', 'P11'], true]]);
+  });
+  it('keeps a No date group per folder', () => {
+    const nd = { exifTime: false };
+    const g = buildGroups([item('x', 0, nd), item('y', 0, { ...nd, folder: 'cam2' })], 1000);
+    expect(g.map((x) => x.items)).toEqual([['x'], ['y']]);
+    expect(g.every((x) => x.undated)).toBe(true);
+  });
+});
+
+describe('isRealDate', () => {
+  it('rejects the 1899 date exifr makes of 0000:00:00 00:00:00', () => {
+    expect(isRealDate(new Date('1899-11-30T00:00:00'))).toBe(false);
+    expect(isRealDate(new Date('nope'))).toBe(false);
+    expect(isRealDate(undefined)).toBe(false);
+    expect(isRealDate(new Date('2026-11-30T06:04:03'))).toBe(true);
   });
 });

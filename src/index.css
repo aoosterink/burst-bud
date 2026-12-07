@@ -239,8 +239,10 @@ button.sliver:hover { filter: brightness(1.25); }
 .sliver.kept { box-shadow: inset 0 -3px 0 var(--accent); }
 
 .crest {
-  position: absolute; z-index: 30; border-radius: 4px; outline: 2px solid var(--accent); outline-offset: 0;
-  background: var(--photo-bg); overflow: hidden; cursor: grab; transition: outline-color 120ms;
+  /* Selected but not kept: a quiet neutral frame. Yellow is reserved for kept. */
+  position: absolute; z-index: 30; border-radius: 4px; outline: 2px solid rgb(var(--tint) / 0.4); outline-offset: 0;
+  background: var(--photo-bg); overflow: hidden; cursor: grab;
+  transition: outline-color 120ms, outline-width 160ms var(--ease-out), box-shadow 200ms var(--ease-out);
 }
 .stage.holding .crest { cursor: grabbing; }
 .crest canvas { display: block; position: relative; }
@@ -274,7 +276,7 @@ button.sliver:hover { filter: brightness(1.25); }
 }
 .video-replay:hover { background: rgb(0 0 0 / 0.7); }
 .pill.video-unmute { pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; top: auto; bottom: 62px; left: 12px; z-index: 4; }
-.crest.kept { outline-width: 3px; box-shadow: 0 0 0 6px rgb(247 201 72 / 0.12); }
+.crest.kept { outline: 4px solid var(--accent); box-shadow: 0 0 0 10px rgb(247 201 72 / 0.2); }
 .no-preview { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
 .pill { position: absolute; top: 12px; left: 12px; background: var(--bg); color: var(--text); font-size: 11px; font-weight: 500; padding: 8px 13px; border-radius: 5px; pointer-events: none; }
 .pill-right { left: auto; right: 12px; }
@@ -303,6 +305,7 @@ button.sliver:hover { filter: brightness(1.25); }
 .folder-path svg { flex: none; }
 .crest-head h2 { font-size: 18px; font-weight: 600; margin-top: 6px; white-space: nowrap; }
 .crest-head h2 .muted { font-weight: 400; font-size: 14px; }
+.crest-date { margin-left: 10px; font-size: 14px; font-weight: 500; color: var(--muted); }
 .crest-head > .small { padding-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
 
 .neighbour { position: absolute; display: block; opacity: 0.62; transition: opacity 150ms; z-index: 5; }
@@ -318,7 +321,8 @@ button.sliver:hover { filter: brightness(1.25); }
 .thumb { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 40px; }
 .thumb-img { width: 40px; height: 30px; border-radius: 3px; background: var(--ph) center / cover no-repeat; border: 1px solid var(--bg); position: relative; }
 .thumb:hover .thumb-img { filter: brightness(1.25); }
-.thumb.current .thumb-img { outline: 2px solid var(--accent); outline-offset: 0; }
+.thumb.current .thumb-img { outline: 2px solid rgb(var(--tint) / 0.55); outline-offset: 0; }
+.thumb.current.kept .thumb-img { outline-color: var(--accent); }
 .thumb.kept .thumb-img::after { content: ''; position: absolute; left: 0; right: 0; bottom: -4px; height: 3px; border-radius: 1px; background: var(--accent); }
 .thumb-n { font-size: 9px; color: var(--muted); }
 .thumb.current .thumb-n { color: var(--accent-fg); font-weight: 600; }
@@ -333,8 +337,7 @@ button.sliver:hover { filter: brightness(1.25); }
 /* ---------- actions inside the photo ---------- */
 /* Keep / Archive float at the bottom of the photo; they appear while the pointer is on it. */
 .crest-actions {
-  position: absolute; left: 50%; bottom: 14px; z-index: 5; display: flex; align-items: center; gap: 8px;
-  padding: 6px; border-radius: 11px; background: rgb(var(--bg-rgb) / 0.84); box-shadow: var(--shadow-md), inset 0 0 0 1px rgb(var(--tint) / 0.05);
+  position: absolute; left: 50%; bottom: 18px; z-index: 5; display: flex; align-items: center; gap: 8px;
   transform: translate(-50%, 6px); opacity: 0; pointer-events: none; cursor: default; white-space: nowrap;
   transition: opacity 160ms var(--ease-out), transform 200ms var(--ease-out);
 }
@@ -342,10 +345,20 @@ button.sliver:hover { filter: brightness(1.25); }
 /* The tray sizes itself to the photo: narrow (portrait) photos get short labels, then a stack. */
 .crest { container-type: inline-size; container-name: crest; }
 .crest-actions { max-width: calc(100% - 20px); }
+.crest-actions .primary { min-width: 150px; justify-content: center; }
 @container crest (max-width: 560px) {
-  .crest-actions .lbl-long, .crest-actions kbd { display: none; }
+  .crest-actions .lbl-long { display: none; }
   .crest-actions .primary { min-width: 0; }
   .crest-actions .primary, .crest-actions .btn { padding: 0 14px; }
+  .crest-actions { gap: 6px; }
+}
+/* Keys stay on the buttons until there's really no room (a portrait photo on a small screen still has them). */
+@container crest (max-width: 420px) {
+  .crest-actions .primary, .crest-actions .btn { padding: 0 11px; }
+  .crest-actions .primary, .crest-actions .btn { gap: 6px; }
+}
+@container crest (max-width: 330px) {
+  .crest-actions kbd { display: none; }
 }
 @container crest (max-width: 300px) {
   .crest-actions { flex-direction: column; align-items: stretch; }
@@ -354,8 +367,24 @@ button.sliver:hover { filter: brightness(1.25); }
 .crest:hover .crest-actions, .crest-actions:focus-within { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .stage.panning .crest-actions { opacity: 0; pointer-events: none; }
 .crest-actions .primary, .crest-actions .btn { height: 38px; }
-.crest-actions .primary { min-width: 150px; justify-content: center; }
-.crest-actions .restore-link { height: 38px; }
+/* No tray: each button carries its own background and shadow so it reads on any photo. */
+.crest-actions > button, .crest-actions .rotate { box-shadow: var(--shadow-md); }
+.crest-actions .rotate { border-radius: 8px; }
+.crest-actions .btn:disabled { opacity: 1; color: var(--muted); }
+/* Archive turns into Restore once the burst has nothing left to archive. */
+.crest-actions .btn.is-restore { animation: fade-in 200ms var(--ease-out) both; }
+.crest-actions .btn.is-restore svg, .restore-mini svg { flex: none; }
+/* Archive + restore share one split button: the big part archives (A), the small end restores. */
+.crest-actions .split { display: flex; border-radius: var(--r); box-shadow: var(--shadow-md); }
+.crest-actions .split > button { box-shadow: none; flex: 1 1 auto; justify-content: center; }
+.crest-actions .split.has-restore > button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.crest-actions .split .restore-mini {
+  flex: none; padding: 0 10px; gap: 4px; color: var(--muted); font-size: 12px;
+  border-top-left-radius: 0; border-bottom-left-radius: 0; box-shadow: inset 1px 0 0 var(--line-strong);
+  animation: fade-in 200ms var(--ease-out) both;
+}
+.crest-actions .split .restore-mini:hover { color: var(--text); }
+.crest-actions .split:has(.restore-mini) > button:not(:disabled):active { transform: none; }
 /* Rotate: ↻ for the burst (⌥ for this photo), ▾ for every option */
 .rotate { position: relative; display: flex; }
 .rotate .btn { height: 38px; }
@@ -365,7 +394,7 @@ button.sliver:hover { filter: brightness(1.25); }
 .rotate-more svg { transition: transform 160ms var(--ease-out); }
 .rotate.open .rotate-more svg { transform: rotate(180deg); }
 .rotate-menu {
-  position: absolute; right: 0; bottom: calc(100% + 10px); min-width: 280px; padding: 5px; border-radius: 10px;
+  position: fixed; z-index: 60; min-width: 280px; padding: 5px; border-radius: 10px;
   background: var(--panel); box-shadow: var(--shadow-md), inset 0 0 0 1px rgb(var(--tint) / 0.08);
   display: flex; flex-direction: column; animation: pop 140ms var(--ease-out) both; transform-origin: bottom right;
 }
@@ -373,7 +402,7 @@ button.sliver:hover { filter: brightness(1.25); }
 .rotate-menu button:hover, .rotate-menu button:focus-visible { background: rgb(var(--tint) / 0.07); }
 .rotate-menu button > span { display: grid; color: var(--muted); }
 .rotate-menu .ccw { transform: scaleX(-1); }
-.crest-actions .rotate-menu kbd { display: inline; margin-left: auto; }
+.rotate-menu kbd { display: inline; margin-left: auto; }
 /* The menu sits above the tray; keep the tray up while it's open. */
 .crest-actions:has(.rotate.open) { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 /* No hover on touch screens: keep them in view. */
@@ -404,12 +433,14 @@ button.sliver:hover { filter: brightness(1.25); }
   display: flex; flex-direction: column; gap: 2px; animation: pop 140ms var(--ease-out) both; transform-origin: top right;
 }
 .settings-title { padding: 0 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.settings-row + .settings-title { margin-top: 10px; }
 .switch.settings-row { height: auto; padding: 9px 10px; align-items: flex-start; white-space: normal; text-align: left; }
 .switch.settings-row:hover { background: rgb(var(--tint) / 0.05); }
 .switch.settings-row .switch-track { flex: none; margin-top: 1px; }
 .settings-label { display: flex; flex-direction: column; gap: 3px; color: var(--text); font-size: 13px; }
 .settings-label .muted { font-size: 11.5px; line-height: 1.4; }
-.settings-foot { padding: 6px 10px 0; font-size: 11px; }
+.settings-foot { padding: 6px 10px 0; font-size: 11px; display: flex; align-items: baseline; gap: 10px; }
+.settings-version { margin-left: auto; font-variant-numeric: tabular-nums; }
 
 .review { position: relative; }
 .focus-bar {
@@ -502,8 +533,6 @@ button.sliver:hover { filter: brightness(1.25); }
 .bars.dense .bar-label { overflow: visible; width: 0; display: flex; justify-content: center; }
 .bars.dense .bar.has-kept .bar-fill { box-shadow: inset 0 -4px 0 var(--accent); }
 .restore-slot { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
-.restore-link { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 6px; font-size: 12px; color: var(--muted); }
-.restore-link:hover { color: var(--accent-fg); background: var(--panel); }
 
 /* ================= motion ================= */
 
@@ -565,7 +594,6 @@ button.sliver:hover { filter: brightness(1.25); }
 .folder-card, .resume { animation: rise 260ms var(--ease-out) both; }
 
 /* Small things */
-.restore-link { animation: fade-in 200ms var(--ease-out) both; transition: color 150ms var(--ease-out), background 150ms var(--ease-out); }
 .bar-fill { transition: background 180ms var(--ease-out), box-shadow 180ms var(--ease-out); }
 .bar-fill i { animation: pop 200ms var(--ease-out) both; }
 .switch-thumb { transition: transform 200ms var(--ease-out), background 200ms var(--ease-out); }
@@ -627,3 +655,36 @@ button.sliver:hover { filter: brightness(1.25); }
   .review-bar .appbar-actions { gap: 6px; }
   .review-bar .icon-btn { width: 32px; }
 }
+
+/* ---------- developer options (5 quick taps on the logo) ---------- */
+.dev-fab-wrap { position: fixed; right: 16px; bottom: 16px; z-index: 90; }
+.dev-fab {
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--panel); color: var(--muted); box-shadow: var(--shadow-md), inset 0 0 0 1px rgb(var(--tint) / 0.1);
+  transition: color 150ms var(--ease-out), transform 140ms var(--ease-out);
+}
+.dev-fab:hover { color: var(--text); }
+.dev-fab:active { transform: scale(0.94); }
+.dev-fab.flash { animation: pop 260ms var(--ease-out) both; }
+.dev-panel {
+  position: absolute; right: 0; bottom: calc(100% + 10px); width: 300px; padding: 12px 8px 8px; border-radius: 12px;
+  background: var(--panel); box-shadow: var(--shadow-md), inset 0 0 0 1px rgb(var(--tint) / 0.08);
+  display: flex; flex-direction: column; gap: 2px; animation: pop 140ms var(--ease-out) both; transform-origin: bottom right;
+}
+.dev-info { padding: 6px 10px 2px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.dev-actions { display: flex; gap: 6px; padding: 8px 10px 4px; }
+.dev-actions .btn { height: 32px; padding: 0 10px; font-size: 12px; }
+.dev-hide { padding: 8px 10px 2px; font-size: 11px; text-align: left; }
+.dev-hide:hover { color: var(--text); }
+.dev-guides .crest, .dev-guides .neighbour, .dev-guides .n-cover, .dev-guides .gap-mark, .dev-guides .crest-actions, .dev-guides .strip { box-shadow: 0 0 0 1px #ff3b8b !important; }
+.dev-guides .sliver { box-shadow: inset 0 0 0 1px #29c4ff !important; }
+
+/* ---------- what's new ---------- */
+.whats-new { max-width: 500px; width: calc(100% - 32px); }
+.whats-new-list { max-height: min(56vh, 520px); overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
+.whats-new section + section { margin-top: 18px; }
+.whats-new h3 { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.whats-new h3 .muted { font-weight: 500; margin-left: 6px; }
+.whats-new ul { margin: 0; padding-left: 18px; list-style: disc; font-size: 14px; line-height: 1.5; }
+.whats-new li + li { margin-top: 4px; }
+.settings-foot .link { font: inherit; color: var(--accent-fg); text-decoration: underline; text-underline-offset: 2px; }

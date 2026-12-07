@@ -12,9 +12,11 @@ import { useShortcutsKey } from '../lib/useShortcutsKey';
 import { ThemeToggle } from './ThemeToggle';
 import { SettingsMenu } from './SettingsMenu';
 import { canSavePicks } from '../lib/savePicks';
+import { groupTitle } from '../lib/group';
 import { seekVideoBy, seekVideoTo, toggleVideo, toggleVideoMute } from '../lib/video';
 import { turn } from '../lib/rotate';
 import { RotateButton } from './RotateButton';
+import { getSettings, useSettings } from '../lib/settings';
 
 type View = 'timeline' | 'overview';
 const VIEW_KEY = 'burst:view';
@@ -51,11 +53,11 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
     const m = new Map<string, string>();
     let b = 0;
     let v = 0;
-    for (const g of groups) m.set(g.id, g.kind === 'video' ? `V${++v}` : pad2(++b));
+    for (const g of groups) m.set(g.id, g.undated ? 'No date' : g.kind === 'video' ? `V${++v}` : pad2(++b));
     return { map: m, bursts: b, videos: v };
   }, [groups]);
   const burstLabel = useCallback(
-    (g: VisibleGroup) => (g.kind === 'video' ? `VIDEO ${labels.map.get(g.id)}` : `BURST ${labels.map.get(g.id)}`),
+    (g: VisibleGroup) => groupTitle(g, labels.map.get(g.id)),
     [labels],
   );
 
@@ -63,6 +65,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
   const focusIdx = focused ? visibleGroups.findIndex((g) => g.id === focused.id) : -1;
   const keptInFocused = focused ? focused.items.filter((id) => statusOf(id) === 'keep').length : 0;
   const unkeptInFocused = useMemo(() => (focused ? focused.items.filter((id) => statusOf(id) === 'review') : []), [focused, statusOf]);
+  const archivedInFocused = useMemo(() => (focused ? focused.items.filter((id) => statusOf(id) === 'archived') : []), [focused, statusOf]);
   // Everything not kept and not yet archived: photos and videos.
   const allUnkept = useMemo(() => shoot.items.filter((i) => statusOf(i.id) === 'review'), [shoot, statusOf]);
   const allUnkeptPhotos = useMemo(() => allUnkept.map((i) => i.id), [allUnkept]);
@@ -169,7 +172,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
   const archiveGroup = useCallback(
     (groupId: string, ids: string[]) => {
       const g = groups.find((x) => x.id === groupId);
-      const name = g ? (g.kind === 'video' ? `Video ${labels.map.get(g.id)}` : `Burst ${labels.map.get(g.id)}`) : 'this burst';
+      const name = g ? (g.undated ? 'No date' : g.kind === 'video' ? `Video ${labels.map.get(g.id)}` : `Burst ${labels.map.get(g.id)}`) : 'this burst';
       const keeper = g?.items.find((id) => statusOf(id) === 'keep');
       dispatch({
         type: 'setStatus',
@@ -200,6 +203,26 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
       ids.length && dispatch({ type: 'setStatus', ids, to: 'review', label: `restore ${plural(ids.length, 'item')}`, toast: `Restored ${plural(ids.length, 'item')}` }),
     [dispatch],
   );
+
+  /** Developer option: A takes just the photo on screen out of the burst (⇧A does the whole burst). */
+  const { archiveOne } = useSettings();
+  const archiveCurrent = useCallback(() => {
+    if (!current || sweeping) return;
+    dispatch({
+      type: 'setStatus',
+      ids: [current.id],
+      to: 'archived',
+      focusItem: current.id,
+      label: `archive ${current.kind}`,
+      toast: `Archived ${current.name}`,
+    });
+  }, [current, sweeping, dispatch]);
+
+  /** A archives what's not kept; once nothing is left to archive, it brings the archived ones back. */
+  const archiveOrRestore = useCallback(() => {
+    if (unkeptInFocused.length) archiveRestOfGroup();
+    else restore(archivedInFocused);
+  }, [unkeptInFocused, archivedInFocused, archiveRestOfGroup, restore]);
 
   // "Archive all except kept" touches the whole shoot, so it asks first.
   const [confirmArchiveAll, setConfirmArchiveAll] = useState(false);
@@ -283,7 +306,8 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
       // R turns the burst, ⇧R the other way, ⌥ only this photo. (By code: ⌥R types "®" on a Mac.)
       if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && view === 'timeline' && focused) {
         e.preventDefault();
-        rotate(e.shiftKey ? -1 : 1, e.altKey);
+        // The setting swaps which of R / ⌥R turns just this photo.
+        rotate(e.shiftKey ? -1 : 1, e.altKey !== getSettings().rotateOne);
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -369,7 +393,8 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
           break;
         case 'a':
         case 'A':
-          archiveRestOfGroup();
+          if (getSettings().archiveOne && !e.shiftKey) archiveCurrent();
+          else archiveOrRestore();
           break;
         case 'Home':
           setFrame(0);
@@ -381,7 +406,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [focused, frameIndex, setFrame, moveGroup, toggleKeep, archiveRestOfGroup, dispatch, view, setView, shortcutsOpen, fromOverview, undo, focusMode, setFocusMode, toggleFullscreen, zoomed, rotate]);
+  }, [focused, frameIndex, setFrame, moveGroup, toggleKeep, archiveOrRestore, archiveCurrent, dispatch, view, setView, shortcutsOpen, fromOverview, undo, focusMode, setFocusMode, toggleFullscreen, zoomed, rotate]);
 
   // Toast stays mounted briefly after it's dismissed so it can animate out.
   const [toastShown, setToastShown] = useState(state.toast);
@@ -410,7 +435,6 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
 
   const keptOnly = state.filter === 'kept';
   const isKept = current ? statusOf(current.id) === 'keep' : false;
-  const archivedInFocused = focused ? focused.items.filter((id) => statusOf(id) === 'archived') : [];
 
   return (
     <div className={`review${focusMode ? ' focus' : ''}`}>
@@ -568,29 +592,46 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
           actions={
             <>
               <button className={`primary${isKept ? ' is-kept' : ''}`} onClick={toggleKeep} aria-pressed={isKept}>
-                {isKept ? '✓ Kept' : <>+ Keep<span className="lbl-long"> {current.kind}</span></>} <kbd>Space</kbd>
+                {isKept ? 'Kept' : <>Keep<span className="lbl-long"> {current.kind}</span></>} <kbd>Space</kbd>
               </button>
-              <button className="btn" onClick={archiveRestOfGroup} disabled={!unkeptInFocused.length}>
-                {focused.kind === 'video' ? (
-                  <>Archive<span className="lbl-long"> video</span></>
-                ) : unkeptInFocused.length ? (
-                  <>Archive {unkeptInFocused.length}<span className="lbl-long"> not kept</span></>
+              <div className={`split${(archiveOne || unkeptInFocused.length > 0) && archivedInFocused.length > 0 ? ' has-restore' : ''}`}>
+              {archiveOne ? (
+                <button className="btn" onClick={archiveCurrent} title={`Take this ${current.kind} out of the burst (A). ⇧A: archive the rest of the burst`}>
+                  Archive<span className="lbl-long"> {current.kind}</span> <kbd>A</kbd>
+                </button>
+              ) : (
+              <button
+                className={`btn${!unkeptInFocused.length && archivedInFocused.length ? ' is-restore' : ''}`}
+                onClick={archiveOrRestore}
+                disabled={!unkeptInFocused.length && !archivedInFocused.length}
+                title={!unkeptInFocused.length && archivedInFocused.length ? "Bring this burst's archived photos back into the timeline" : undefined}
+              >
+                {unkeptInFocused.length ? (
+                  focused.kind === 'video' ? (
+                    <>Archive<span className="lbl-long"> video</span></>
+                  ) : (
+                    <>Archive {unkeptInFocused.length}<span className="lbl-long"> not kept</span></>
+                  )
+                ) : archivedInFocused.length ? (
+                  <>
+                    <RestoreIcon />
+                    Restore {archivedInFocused.length}
+                    <span className="lbl-long"> archived</span>
+                  </>
                 ) : (
                   <>Nothing<span className="lbl-long"> to archive</span></>
                 )}{' '}
                 <kbd>A</kbd>
               </button>
-              <RotateButton what={current.kind} single={focused.items.length < 2} onRotate={rotate} />
-              {archivedInFocused.length > 0 && (
-                <button className="restore-link" onClick={() => restore(archivedInFocused)} title="Bring this burst's archived photos back into the timeline" aria-label={`Restore ${archivedInFocused.length} archived`}>
-                  <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M5.5 3 2.5 6l3 3" />
-                    <path d="M2.5 6H10a3.5 3.5 0 0 1 0 7H6" />
-                  </svg>
-                  <span className="lbl-long">Restore </span>
+              )}
+              {(archiveOne || unkeptInFocused.length > 0) && archivedInFocused.length > 0 && (
+                <button className="btn restore-mini" onClick={() => restore(archivedInFocused)} title={`Restore ${plural(archivedInFocused.length, 'archived photo')} (⌘Z undoes)`} aria-label={`Restore ${archivedInFocused.length} archived`}>
+                  <RestoreIcon />
                   {archivedInFocused.length}
                 </button>
               )}
+              </div>
+              <RotateButton what={current.kind} single={focused.items.length < 2} onRotate={rotate} />
             </>
           }
         />
@@ -685,6 +726,15 @@ function FullscreenIcon({ on = false }: { on?: boolean }) {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       {on ? <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" /> : <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" />}
+    </svg>
+  );
+}
+
+function RestoreIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5.5 3 2.5 6l3 3" />
+      <path d="M2.5 6H10a3.5 3.5 0 0 1 0 7H6" />
     </svg>
   );
 }

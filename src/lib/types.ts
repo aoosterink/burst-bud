@@ -18,7 +18,7 @@ export interface MediaItem {
   exifTime: boolean;
 }
 
-/** A run of photos shot close together, or a single video. */
+/** A run of photos shot close together, a single video, or the photos that have no date. */
 export interface Group {
   id: string;
   kind: MediaKind;
@@ -26,6 +26,8 @@ export interface Group {
   items: string[];
   start: number;
   end: number;
+  /** Photos without a capture date, collected at the end of the shoot in file-name order. */
+  undated?: boolean;
 }
 
 /** active = everything not archived; kept = only kept photos. */

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ImportScreen, type ImportOrigin } from './components/ImportScreen';
 import { ReviewScreen } from './components/ReviewScreen';
 import { ConfirmDialog, type ConfirmRequest } from './components/ConfirmDialog';
+import { DevOptions } from './components/DevOptions';
+import { WhatsNew } from './components/WhatsNew';
 import { clearImageCaches } from './lib/images';
 import { scanDirectoryHandle } from './lib/scan';
 import {
@@ -177,6 +179,8 @@ export default function App() {
         />
       )}
       {confirm && <ConfirmDialog {...confirm} />}
+      <DevOptions />
+      <WhatsNew />
     </>
   );
 }

@@ -138,7 +138,7 @@
 .demo-frame { background-image: none; overflow: visible; }
 .demo-frame::before {
   content: ''; position: absolute; inset: 0; border-radius: inherit; z-index: 0; pointer-events: none;
-  background: url('/assets/demo-surf.webp') var(--pos, 50% 62%) / auto 170% no-repeat;
+  background: var(--demo-img, url('/assets/demo-surf.webp')) var(--pos, 50% 62%) / auto 170% no-repeat;
   filter: hue-rotate(var(--hue, 0deg)) saturate(var(--sat, 1));
 }
 .demo-frame > * { z-index: 1; }
@@ -147,7 +147,11 @@
 .mini.fresh *, .mini.fresh *::before, .mini.fresh *::after { transition: none !important; animation: none !important; }
 
 /* Zoom demo: the photo fills with a close crop. */
-.mini-photo { overflow: hidden; transition: rotate 420ms var(--ease-out), scale 420ms var(--ease-out); }
+.mini-photo {
+  overflow: hidden;
+  transition: translate 900ms var(--ease-in), opacity 800ms var(--ease-in), outline-color 300ms var(--ease-out), box-shadow 300ms var(--ease-out),
+    rotate 420ms var(--ease-out), scale 420ms var(--ease-out);
+}
 .mini-photo::before { transition: background-size 600ms var(--ease-out); }
 .mini-photo.zoomed::before { background-size: auto 520%; }
 .mini-photo.zoomed .mini-pill { background: var(--bg); color: var(--text); }
