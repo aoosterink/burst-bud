@@ -11,6 +11,7 @@ import { ShortcutsOverlay } from './ShortcutsOverlay';
 import { useShortcutsKey } from '../lib/useShortcutsKey';
 import { ThemeToggle } from './ThemeToggle';
 import { canSavePicks } from '../lib/savePicks';
+import { seekVideoBy, seekVideoTo, toggleVideo, toggleVideoMute } from '../lib/video';
 
 type View = 'timeline' | 'overview';
 const VIEW_KEY = 'burst:view';
@@ -277,6 +278,38 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
         return;
       }
       if (!focused) return;
+      // A video is its own group: ← → seek in it (like a video player), ↑ ↓ still move on.
+      if (focused.kind === 'video') {
+        const handled = (() => {
+          switch (e.key) {
+            case 'ArrowRight':
+              seekVideoBy(e.shiftKey ? 1 : 5);
+              return true;
+            case 'ArrowLeft':
+              seekVideoBy(e.shiftKey ? -1 : -5);
+              return true;
+            case 'Home':
+              seekVideoTo(0);
+              return true;
+            case 'End':
+              seekVideoTo(1);
+              return true;
+            case 'p':
+            case 'P':
+              toggleVideo();
+              return true;
+            case 'm':
+            case 'M':
+              toggleVideoMute();
+              return true;
+          }
+          return false;
+        })();
+        if (handled) {
+          e.preventDefault();
+          return;
+        }
+      }
       const n = focused.visible.length;
       const stepN = e.shiftKey ? 5 : 1;
       switch (e.key) {

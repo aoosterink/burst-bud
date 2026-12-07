@@ -47,6 +47,8 @@ const naturals = new Map<string, { w: number; h: number }>();
 const noteAspect = (id: string, bmp: ImageBitmap) => aspects.set(id, bmp.width / bmp.height);
 
 export const aspectOf = (id: string): number | undefined => aspects.get(id);
+/** Videos learn their shape from the player's metadata. */
+export const setAspect = (id: string, aspect: number) => void aspects.set(id, aspect);
 export const naturalSizeOf = (id: string) => naturals.get(id);
 const thumbWaiters = new Map<string, Promise<string | null>>();
 

@@ -1,6 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { aspectOf, loadFull, loadPreview, loadThumb, naturalSizeOf, peekFull, peekPreview, prefetchAround, setPreviewWidth } from '../lib/images';
-import { useElementSize, useObjectUrl, useThumb } from '../lib/hooks';
+import { useElementSize, useThumb } from '../lib/hooks';
+import { retainVideos } from '../lib/video';
+import { VideoPlayer } from './VideoPlayer';
 import type { VisibleGroup } from '../lib/store';
 import type { MediaItem, Status } from '../lib/types';
 import { clockTime, seconds } from '../lib/format';
@@ -178,6 +180,12 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
       loadPreview(g.visible[0]);
     }
   }, [frames, frameIndex, focused.kind, next, prev]);
+
+  // Keep the video on screen and the neighbouring videos buffered, so arriving on one starts at once.
+  useEffect(() => {
+    retainVideos([focused, prev, next].filter((g) => g?.kind === 'video').map((g) => g!.visible[0]));
+  }, [focused, prev, next]);
+  useEffect(() => () => retainVideos([]), []);
 
   // Hold + slide to seek ---------------------------------------------------
   const drag = useRef<{ x0: number; c0: number; left: number; right: number } | null>(null);
@@ -363,7 +371,7 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
             }}
           >
             {focused.kind === 'video' ? (
-              <VideoView item={current} />
+              <VideoPlayer item={current} onAspect={setLastAspect} />
             ) : (
               <>
                 <ThumbBackdrop item={current} />
@@ -533,11 +541,6 @@ function PreviewCanvas({ item, width, height, view, onAspect }: { item: MediaIte
 function ThumbBackdrop({ item }: { item: MediaItem }) {
   const url = useThumb(item);
   return url ? <span className="thumb-backdrop" style={{ backgroundImage: `url(${url})` }} aria-hidden /> : null;
-}
-
-function VideoView({ item }: { item: MediaItem }) {
-  const url = useObjectUrl(item.file);
-  return url ? <video key={url} src={url} controls playsInline preload="metadata" /> : null;
 }
 
 function Neighbour({ group, label, statusOf, x, w, midY, h, onClick, side }: { group: VisibleGroup; label: string; statusOf: (id: string) => Status; x: number; w: number; midY: number; h: number; onClick: () => void; side: 'left' | 'right' }) {

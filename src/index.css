@@ -245,6 +245,35 @@ button.sliver:hover { filter: brightness(1.25); }
 .stage.holding .crest { cursor: grabbing; }
 .crest canvas { display: block; position: relative; }
 .crest video { width: 100%; height: 100%; display: block; background: #000; }
+
+/* ---------- video player (our own controls, so the app's keys keep working) ---------- */
+.video-player { position: absolute; inset: 0; cursor: default; }
+.video-host { position: absolute; inset: 0; cursor: pointer; }
+.vbar {
+  position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 4; height: 40px; padding: 0 6px; border-radius: 9px;
+  display: flex; align-items: center; gap: 8px; background: rgb(var(--bg-rgb) / 0.84); box-shadow: var(--shadow-md);
+  font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--text);
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
+}
+/* Out of the way while playing; back on hover, and whenever paused. */
+.video-player.playing .vbar { opacity: 0; transform: translateY(4px); }
+.crest:hover .video-player .vbar, .vbar:focus-within { opacity: 1; transform: none; }
+@media (hover: none) { .video-player.playing .vbar { opacity: 1; transform: none; } }
+.vbar-btn { flex: none; width: 30px; height: 30px; border-radius: 6px; display: grid; place-items: center; color: var(--text); }
+.vbar-btn:hover { background: rgb(var(--tint) / 0.08); }
+.vbar-time { flex: none; min-width: 34px; text-align: center; color: var(--muted); }
+.vbar-track { position: relative; flex: 1; height: 22px; cursor: pointer; touch-action: none; }
+.vbar-track::before, .vbar-fill { content: ''; position: absolute; left: 0; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; }
+.vbar-track::before { right: 0; background: rgb(var(--tint) / 0.16); }
+.vbar-fill { background: var(--accent); }
+.vbar-knob { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px rgb(var(--bg-rgb) / 0.9); transform: scale(0.75); transition: transform 120ms var(--ease-out); }
+.vbar-track:hover .vbar-knob { transform: scale(1); }
+.video-replay {
+  position: absolute; left: 50%; top: 50%; z-index: 3; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; background: rgb(0 0 0 / 0.55); animation: pop 160ms var(--ease-out) both;
+}
+.video-replay:hover { background: rgb(0 0 0 / 0.7); }
+.pill.video-unmute { pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; top: auto; bottom: 62px; left: 12px; z-index: 4; }
 .crest.kept { outline-width: 3px; box-shadow: 0 0 0 6px rgb(247 201 72 / 0.12); }
 .no-preview { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
 .pill { position: absolute; top: 12px; left: 12px; background: var(--bg); color: var(--text); font-size: 11px; font-weight: 500; padding: 8px 13px; border-radius: 5px; pointer-events: none; }
@@ -309,7 +338,7 @@ button.sliver:hover { filter: brightness(1.25); }
   transform: translate(-50%, 6px); opacity: 0; pointer-events: none; cursor: default; white-space: nowrap;
   transition: opacity 160ms var(--ease-out), transform 200ms var(--ease-out);
 }
-.crest-actions.over-video { bottom: 60px; }
+.crest-actions.over-video { bottom: 64px; }
 /* The tray sizes itself to the photo: narrow (portrait) photos get short labels, then a stack. */
 .crest { container-type: inline-size; container-name: crest; }
 .crest-actions { max-width: calc(100% - 20px); }
