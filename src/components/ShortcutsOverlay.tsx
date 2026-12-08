@@ -1,5 +1,8 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import './ShortcutsOverlay.css';
+import { RestoreIcon } from './RestoreIcon';
+import { VideoDemo } from './VideoDemo';
+import { RotateIcon } from './RotateButton';
 
 /*
  * The demos are crops of one photo. Fetch it as soon as the app loads and keep it as a blob,
@@ -17,7 +20,7 @@ fetch('/assets/demo-surf.webp')
  * own thumbnails.
  * ========================================================================== */
 
-interface Mini {
+export interface Mini {
   frame: number;
   kept: number[];
   sweep: 'none' | 'sweeping' | 'gone';
@@ -35,28 +38,40 @@ interface Mini {
   rot: number;
   /** Focus-mode demos: the app's bars and the browser's own chrome around the timeline. */
   chrome: { bars: boolean; browser: boolean } | null;
+  /** A big icon over the photo showing what a key press did, with the key under it. */
+  flash: { icon: 'rotate'; key: string; id: number } | null;
+  /** Label above the burst (shown when set, or with showBurst). */
+  label: string | null;
+  /** The archive button with its restore end, for demos about restoring (n 0: no restore end). */
+  restore: { n: number; down: boolean; pointer?: boolean } | null;
   /** Just reset for a new loop: jump there without animating. */
   fresh: boolean;
 }
 
-const BASE: Mini = { frame: 3, kept: [], sweep: 'none', burst: 0, dir: 1, view: 'timeline', key: null, keyDown: false, pointer: null, pill: null, tap: null, toast: null, zoom: false, rot: 0, chrome: null, fresh: true };
+const BASE: Mini = { frame: 3, kept: [], sweep: 'none', burst: 0, dir: 1, view: 'timeline', key: null, keyDown: false, pointer: null, pill: null, tap: null, toast: null, zoom: false, rot: 0, chrome: null, restore: null, label: null, flash: null, fresh: true };
 
-type Step = [at: number, patch: Partial<Mini>];
+export type Step = [at: number, patch: Partial<Mini>];
 
 /** A key press: show the cap pressed, apply the effect, release a moment later. */
-const press = (at: number, key: string, effect: Partial<Mini> = {}): Step[] => [
+export const press = (at: number, key: string, effect: Partial<Mini> = {}): Step[] => [
   [at, { key, keyDown: true, ...effect }],
   [at + 260, { keyDown: false }],
 ];
 
-interface Shortcut {
+/** A looping demo: a start state, then patches applied at set times (ms). */
+export interface Demo {
+  start?: Partial<Mini>;
+  length: number;
+  steps: Step[];
+}
+
+interface Shortcut extends Demo {
   id: string;
   keys: string[];
   label: string;
   hint?: string;
-  start?: Partial<Mini>;
-  length: number;
-  steps: Step[];
+  /** Shown instead of the miniature timeline (videos use their own demo). */
+  scene?: () => React.ReactElement;
 }
 
 const GROUPS: Array<{ title: string; items: Shortcut[] }> = [
@@ -138,27 +153,27 @@ const GROUPS: Array<{ title: string; items: Shortcut[] }> = [
         keys: ['←', '→'],
         label: 'Back / forward 5 seconds',
         hint: 'Hold Shift for 1 second. Videos start playing when you get to them',
-        start: { pill: '▶ 0:12' },
-        length: 4200,
-        steps: [...press(600, '→', { pill: '▶ 0:17' }), ...press(1300, '→', { pill: '▶ 0:22' }), ...press(2500, '←', { pill: '▶ 0:17' })],
+        length: 1,
+        steps: [],
+        scene: () => <VideoDemo script="seek" />,
       },
       {
         id: 'video-play',
         keys: ['P'],
         label: 'Play / pause',
         hint: 'Or click the video',
-        start: { pill: '▶ Playing' },
-        length: 3600,
-        steps: [...press(700, 'P', { pill: '❚❚ Paused' }), ...press(2200, 'P', { pill: '▶ Playing' })],
+        length: 1,
+        steps: [],
+        scene: () => <VideoDemo script="play" />,
       },
       {
         id: 'video-mute',
         keys: ['M'],
         label: 'Sound on / off',
         hint: 'Remembered for the next video',
-        start: { pill: 'Sound on' },
-        length: 3600,
-        steps: [...press(700, 'M', { pill: 'Muted' }), ...press(2200, 'M', { pill: 'Sound on' })],
+        length: 1,
+        steps: [],
+        scene: () => <VideoDemo script="mute" />,
       },
     ],
   },
@@ -188,8 +203,10 @@ const GROUPS: Array<{ title: string; items: Shortcut[] }> = [
         keys: ['R'],
         label: 'Rotate the burst',
         hint: '⇧R the other way, ⌥R only this photo (or the burst, see settings). Saved copies come out rotated',
-        length: 4200,
-        steps: [...press(700, 'R', { rot: 90 }), ...press(1700, 'R', { rot: 180 }), ...press(2700, '⇧ R', { rot: 90 }), [3500, { rot: 0 }]],
+        // Starts sideways, as a burst shot with the camera on its side comes in, and R puts it upright.
+        start: { rot: -90 },
+        length: 4400,
+        steps: [...press(1400, 'R', { rot: 0, flash: { icon: 'rotate', key: 'R', id: 1 } })],
       },
       {
         id: 'focus',
@@ -216,8 +233,11 @@ const GROUPS: Array<{ title: string; items: Shortcut[] }> = [
 
 const ALL = GROUPS.flatMap((g) => g.items);
 
-/** Plays a shortcut's steps on a loop. */
-function useDemo(s: Shortcut): Mini {
+/** The shortcut demos by id, so other places (the changelog) can show the same one. */
+export const SHORTCUT_DEMOS: Record<string, Demo> = Object.fromEntries(ALL.map((s) => [s.id, s]));
+
+/** Plays a demo's steps on a loop. */
+export function useDemo(s: Demo): Mini {
   const [mini, setMini] = useState<Mini>({ ...BASE, ...s.start });
   useEffect(() => {
     let timers: number[] = [];
@@ -289,7 +309,7 @@ export function ShortcutsOverlay({ onClose }: Props) {
             ))}
           </ul>
           <div className="sc-preview" aria-hidden>
-            <MiniStage mini={mini} help={active.id === 'help'} showBurst={active.id === 'bursts'} />
+            {active.scene ? <active.scene key={active.id} /> : <MiniStage mini={mini} help={active.id === 'help'} showBurst={active.id === 'bursts'} />}
             <p className="sc-caption">
               <strong>{active.label}</strong>
               <span className="muted">Shown slowed down</span>
@@ -306,7 +326,7 @@ export function ShortcutsOverlay({ onClose }: Props) {
 
 const SLIVERS = 4;
 
-function MiniStage({ mini, help, showBurst }: { mini: Mini; help: boolean; showBurst: boolean }) {
+export function MiniStage({ mini, help, showBurst }: { mini: Mini; help: boolean; showBurst: boolean }) {
   const n = FRAMES;
   const frame = Math.min(mini.frame, n - 1);
   const kept = (i: number) => mini.kept.includes(i);
@@ -336,9 +356,9 @@ function MiniStage({ mini, help, showBurst }: { mini: Mini; help: boolean; showB
       )}
       {mini.view === 'timeline' ? (
         <div className={`mini-burst ${mini.dir > 0 ? 'from-right' : 'from-left'}`} key={`b${mini.burst}`}>
-          {showBurst && (
+          {(showBurst || mini.label) && (
             <div className="mini-head">
-              <span>BURST {String(mini.burst + 1).padStart(2, '0')}</span>
+              <span>{mini.label ?? `BURST ${String(mini.burst + 1).padStart(2, '0')}`}</span>
             </div>
           )}
           <div className="mini-wave">
@@ -364,9 +384,31 @@ function MiniStage({ mini, help, showBurst }: { mini: Mini; help: boolean; showB
               )}
             </MiniTile>
           </div>
+          {mini.restore && (
+            <div className="mini-actions">
+              <span className="mini-btn">Archive</span>
+              {mini.restore.n > 0 && (
+                <span className={`mini-btn restore${mini.restore.down ? ' down' : ''}`}>
+                  <RestoreIcon size={9} />
+                  {mini.restore.n}
+                  {(mini.restore.down || mini.restore.pointer) && (
+                    <span className={`mini-pointer${mini.restore.down ? ' down' : ''}`}>
+                      <i />
+                    </span>
+                  )}
+                </span>
+              )}
+            </div>
+          )}
           <div className="mini-strip">
             {Array.from({ length: 9 }, (_, i) => i).map((i) => (
-              <MiniTile key={i} frame={i} burst={mini.burst} className={`mini-thumb${i === frame ? ' current' : ''}${kept(i) ? ' kept' : ''}`} />
+              <MiniTile
+                key={i}
+                frame={i}
+                burst={mini.burst}
+                className={`mini-thumb${i === frame ? ' current' : ''}${kept(i) ? ' kept' : ''}`}
+                style={mini.rot ? { rotate: `${mini.rot}deg`, scale: mini.rot % 180 ? '0.68' : '1' } : undefined}
+              />
             ))}
           </div>
         </div>
@@ -391,6 +433,16 @@ function MiniStage({ mini, help, showBurst }: { mini: Mini; help: boolean; showB
         </div>
       )}
       {mini.toast && <div className="mini-toast">{mini.toast}</div>}
+      {mini.flash && (
+        <span className="scene-flash mini-flash" key={mini.flash.id}>
+          <span className="scene-flash-icon">
+            <RotateIcon />
+          </span>
+          <span className="scene-flash-key">
+            <kbd>{mini.flash.key}</kbd>
+          </span>
+        </span>
+      )}
     </div>
   );
 }

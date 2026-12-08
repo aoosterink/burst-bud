@@ -92,7 +92,7 @@ export function RotateButton({ what, single, onRotate }: { what: 'photo' | 'vide
   );
 }
 
-function RotateIcon() {
+export function RotateIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       <rect x="1.5" y="7" width="7.5" height="7.5" rx="1.6" />

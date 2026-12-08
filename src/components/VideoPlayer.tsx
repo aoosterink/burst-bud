@@ -200,7 +200,7 @@ const clock = (s: number) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 };
 
-function PlayIcon({ large = false }: { large?: boolean }) {
+export function PlayIcon({ large = false }: { large?: boolean }) {
   const s = large ? 26 : 14;
   return (
     <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" style={large ? { marginLeft: 3 } : undefined}>
@@ -208,7 +208,7 @@ function PlayIcon({ large = false }: { large?: boolean }) {
     </svg>
   );
 }
-function PauseIcon() {
+export function PauseIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
       <rect x="3" y="2.5" width="3.5" height="11" rx="0.8" />
@@ -225,7 +225,7 @@ function ReplayIcon({ small = false }: { small?: boolean }) {
     </svg>
   );
 }
-function SoundIcon({ muted }: { muted: boolean }) {
+export function SoundIcon({ muted }: { muted: boolean }) {
   return (
     <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M2.5 6h2.5l3.5-3v10l-3.5-3H2.5z" fill="currentColor" />

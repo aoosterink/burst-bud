@@ -3,9 +3,12 @@ import { readFileSync } from 'node:fs';
 import { APP_VERSION, CHANGELOG, compareVersions, releasesSince } from '../../changelog';
 
 describe('changelog', () => {
-  it('matches the package.json version', () => {
+  it('reports the package.json version, with the newest entry for that minor version or older', () => {
     const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
     expect(APP_VERSION).toBe(pkg.version);
+    expect(compareVersions(CHANGELOG[0].version, APP_VERSION)).toBeLessThanOrEqual(0);
+    // Only the patch number may run ahead of the changelog.
+    expect(CHANGELOG[0].version.split('.').slice(0, 2)).toEqual(APP_VERSION.split('.').slice(0, 2));
   });
 
   it('lists releases newest first, each with changes', () => {

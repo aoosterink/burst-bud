@@ -63,9 +63,10 @@
 }
 .mini-photo {
   left: calc(50% - var(--pw) / 2); top: var(--top); width: var(--pw); height: var(--ph); z-index: 10;
-  outline: 2px solid var(--accent); outline-offset: 0;
+  outline: 2px solid rgb(var(--tint) / 0.4); outline-offset: 0;
 }
-.mini-photo.kept { outline-width: 3px; box-shadow: 0 0 0 6px rgb(247 201 72 / 0.14); }
+/* As in the app: the photo you're on gets a quiet outline, a kept one the accent and a glow. */
+.mini-photo.kept { outline: 3px solid var(--accent); box-shadow: 0 0 0 6px rgb(247 201 72 / 0.2); }
 .mini-sliver {
   --k: 1; width: 13px; top: calc(var(--top) + var(--ph) / 2); height: calc(var(--ph) * (1 - var(--k) / 6));
   transform: translateY(-50%); background-size: auto 100%; border: 1px solid var(--bg); z-index: calc(10 - var(--k));
@@ -75,8 +76,9 @@
 .mini-sliver.kept { box-shadow: inset 0 -3px 0 var(--accent); }
 
 .mini-strip { position: absolute; left: 0; right: 0; bottom: 44px; display: flex; justify-content: center; gap: 5px; }
-.mini-thumb { position: relative; width: 34px; height: 23px; }
-.mini-thumb.current { outline: 2px solid var(--accent); }
+.mini-thumb { position: relative; width: 34px; height: 23px; transition: translate 900ms var(--ease-in), opacity 800ms var(--ease-in), outline-color 300ms var(--ease-out), rotate 420ms var(--ease-out), scale 420ms var(--ease-out); }
+.mini-thumb.current { outline: 2px solid rgb(var(--tint) / 0.5); }
+.mini-thumb.current.kept { outline-color: var(--accent); }
 .mini-thumb.kept::after { content: ''; position: absolute; left: 0; right: 0; bottom: -4px; height: 2px; background: var(--accent); }
 
 .mini-badge, .mini-pill {
@@ -177,3 +179,16 @@
 .mini.bars-off .mini-burst { scale: 1.12; translate: 0 -6px; }
 .mini.browser-off .mini-browser { transform: translateY(-18px); opacity: 0; }
 .mini.bars-off.browser-off .mini-burst { scale: 1.2; translate: 0 -14px; }
+
+/* Archive button with its restore end (restore demo). */
+.mini-actions { position: absolute; top: calc(var(--top) + var(--ph) + 14px); left: 50%; translate: -50% 0; display: flex; gap: 1px; animation: rise 400ms var(--ease-out) both; }
+.mini-btn { position: relative; padding: 5px 10px; border-radius: 5px; background: var(--btn); font-size: 10px; font-weight: 600; line-height: 1; }
+.mini-btn:has(+ .restore) { border-radius: 5px 0 0 5px; }
+.mini-btn.restore { display: flex; align-items: center; gap: 3px; padding: 5px 8px; border-radius: 0 5px 5px 0; color: var(--muted); transition: transform 150ms var(--ease-out), background 150ms var(--ease-out); }
+.mini-btn.restore.down { transform: scale(0.94); background: var(--accent-soft); color: var(--text); }
+.mini-btn .mini-pointer { top: 90%; left: 85%; }
+
+/* Key-press flash over the photo (rotate demo); styled like the video demo's. */
+.mini-flash { top: calc(var(--top) + var(--ph) / 2 + 12px); z-index: 35; }
+.mini-flash .scene-flash-icon { width: 64px; height: 64px; }
+.mini-flash .scene-flash-icon svg { width: 28px; height: 28px; }

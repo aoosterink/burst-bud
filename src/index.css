@@ -680,11 +680,75 @@ button.sliver:hover { filter: brightness(1.25); }
 .dev-guides .sliver { box-shadow: inset 0 0 0 1px #29c4ff !important; }
 
 /* ---------- what's new ---------- */
-.whats-new { max-width: 500px; width: calc(100% - 32px); }
-.whats-new-list { max-height: min(56vh, 520px); overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
-.whats-new section + section { margin-top: 18px; }
-.whats-new h3 { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
-.whats-new h3 .muted { font-weight: 500; margin-left: 6px; }
-.whats-new ul { margin: 0; padding-left: 18px; list-style: disc; font-size: 14px; line-height: 1.5; }
-.whats-new li + li { margin-top: 4px; }
+.whats-new { margin: 9vh auto auto; padding: 0; border: 0; color: var(--text); max-width: none; }
+.whats-new:not([open]) { display: none; }
+.whats-new::backdrop { background: var(--scrim); backdrop-filter: blur(3px); }
+.whats-new .sc-head { align-items: center; padding-block: 16px 14px; }
+.whats-new .sc-body { grid-template-columns: 340px 1fr; }
+.whats-new .sc-group { display: flex; justify-content: space-between; gap: 10px; }
+.whats-new .sc-group span { font-weight: 500; letter-spacing: 0; text-transform: none; }
+.sc-item.wn-item { grid-template-columns: 1fr auto; }
+.wn-play { color: var(--muted); transition: color 140ms var(--ease-out); }
+.wn-item.on .wn-play, .wn-item:hover .wn-play { color: var(--accent-fg); }
+.wn-plain { padding: 8px 12px; font-size: 13px; line-height: 1.3; color: var(--muted); }
+.wn-preview { min-height: 420px; }
+.wn-caption { display: flex; flex-direction: column; gap: 6px; max-width: 46ch; text-align: center; }
+.wn-caption strong { font-size: 15px; font-weight: 600; line-height: 1.3; }
+.wn-caption p { font-size: 13.5px; line-height: 1.55; color: var(--muted); }
+.wn-version { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: var(--muted); }
+/* No demo: the text is the preview, set larger and left-aligned like a short note. */
+.wn-preview.text-only { align-items: flex-start; padding-inline: 40px; }
+.wn-preview.text-only .wn-caption { text-align: left; gap: 10px; }
+.wn-preview.text-only strong { font-size: 19px; }
+.wn-preview.text-only p { font-size: 14.5px; }
+@media (max-width: 760px) {
+  .whats-new .sc-body { grid-template-columns: 1fr; grid-auto-rows: max-content; overflow-y: auto; }
+  .whats-new .sc-list { border-right: 0; border-top: 1px solid var(--line); overflow: visible; }
+  .wn-preview { order: -1; min-height: 0; }
+  .wn-preview.text-only { padding-inline: 24px; }
+}
 .settings-foot .link { font: inherit; color: var(--accent-fg); text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---------- changelog scenes: the real UI, inert, in the demo frame ---------- */
+.wn-scene { position: relative; width: 460px; max-width: 100%; height: 300px; overflow: hidden; border-radius: 12px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.wn-scene .mini-pointer { transition: left 400ms var(--ease-out), top 400ms var(--ease-out); animation: fade-in 250ms var(--ease-out) both; }
+.scene-flash {
+  position: absolute; left: 50%; top: 44%; z-index: 5; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; gap: 10px;
+  pointer-events: none; animation: scene-flash 1300ms var(--ease-out) both;
+}
+.scene-flash-icon { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgb(0 0 0 / 0.55); }
+.scene-flash-icon svg { width: 34px; height: 34px; }
+.scene-flash-key { display: flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; border-radius: 8px; background: rgb(0 0 0 / 0.55); color: #fff; font-size: 12px; font-weight: 600; }
+.scene-flash-key:not(:has(kbd + *)) { padding-right: 3px; }
+.scene-flash-key kbd { display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; margin: 0; border-radius: 6px; background: var(--accent); color: var(--accent-ink); opacity: 1; font: 600 12px/1 Inter, sans-serif; }
+@keyframes scene-flash { 0% { opacity: 0; scale: 0.8; } 15% { opacity: 1; scale: 1; } 75% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1.06; } }
+
+.scene-settings { height: 360px; }
+.scene-bar { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); }
+.scene-bar b { font-size: 13px; font-weight: 700; letter-spacing: -0.01em; margin-right: 8px; }
+.scene-bar > span { width: 54px; height: 22px; border-radius: 6px; background: var(--btn); }
+.scene-bar > span.grow { flex: 1; background: none; }
+.scene-settings .settings-panel { width: 300px; }
+
+.scene-video { display: grid; place-items: center; }
+.scene-clip { position: relative; width: 360px; height: 240px; border-radius: 4px; overflow: hidden; --hue: 0deg; --sat: 1.05; }
+.scene-clip .vbar { left: 10px; right: 10px; bottom: 10px; }
+
+.scene-home { display: grid; place-items: center; }
+.scene-home-hero { display: flex; flex-direction: column; align-items: center; gap: 16px; opacity: 0.55; }
+.scene-home-hero b { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.scene-drop { width: 240px; height: 110px; border-radius: 12px; border: 1.5px dashed var(--line-strong); }
+.scene-home .import-version.hover { color: var(--text); background: var(--glass); }
+.scene-dialog {
+  position: absolute; left: 50%; top: 40px; translate: -50% 0; z-index: 20; width: 300px; padding: 16px; border-radius: 12px;
+  display: flex; flex-direction: column; gap: 12px; background: var(--dialog); box-shadow: var(--shadow-lg), inset 0 0 0 1px var(--line-strong);
+  font-size: 14px; animation: dialog-in 200ms var(--ease-out) both;
+}
+.scene-dialog-body { display: grid; grid-template-columns: 110px 1fr; gap: 10px; height: 150px; }
+.scene-dialog-body > span:first-child { display: flex; flex-direction: column; gap: 8px; }
+.scene-dialog-body i { height: 10px; border-radius: 3px; background: var(--btn); }
+.scene-dialog-body i:first-child { background: var(--accent-soft); }
+.scene-dialog-body > span:last-child { border-radius: 8px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+@media (prefers-reduced-motion: reduce) { .wn-scene * { transition: none !important; animation: none !important; } }
+.wn-item .sc-label { font-weight: 600; }
+.wn-item .sc-label .muted { font-weight: 400; font-size: 12px; }

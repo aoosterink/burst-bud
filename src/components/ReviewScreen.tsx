@@ -8,6 +8,7 @@ import { Overview } from './Overview';
 import { ConfirmDialog } from './ConfirmDialog';
 import { SaveDialog } from './SaveDialog';
 import { ShortcutsOverlay } from './ShortcutsOverlay';
+import { RestoreIcon } from './RestoreIcon';
 import { useShortcutsKey } from '../lib/useShortcutsKey';
 import { ThemeToggle } from './ThemeToggle';
 import { SettingsMenu } from './SettingsMenu';
@@ -726,15 +727,6 @@ function FullscreenIcon({ on = false }: { on?: boolean }) {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       {on ? <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" /> : <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" />}
-    </svg>
-  );
-}
-
-function RestoreIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M5.5 3 2.5 6l3 3" />
-      <path d="M2.5 6H10a3.5 3.5 0 0 1 0 7H6" />
     </svg>
   );
 }
