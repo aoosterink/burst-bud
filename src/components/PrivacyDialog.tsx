@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { setSetting, useSettings } from '../lib/settings';
 import { PRIVACY_EVENT } from '../lib/privacy';
 
+const PUBLIC_STATS_URL = 'https://eu.posthog.com/shared/dtra6aU5ULqNZsAJHVK05eHxNUkFpA';
+
 export function Privacy() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -65,6 +67,12 @@ function PrivacyDialog({ onClose }: { onClose: () => void }) {
         <p>
           The stats go to PostHog and are stored in the EU for a year. Your IP address is never stored with the stats. The site is currently hosted on Vercel, which, like
           any host, keeps IP addresses in its server logs; how long is up to Vercel.
+        </p>
+        <p>
+          Curious what everyone shoots with? The totals are public:{' '}
+          <a href={PUBLIC_STATS_URL} target="_blank" rel="noreferrer">
+            what to support ↗
+          </a>
         </p>
 
         <h3>Rather not?</h3>

@@ -4,7 +4,7 @@ Action photo review: sort through burst shots and keep the one.
 
 Find the keepers in a shoot full of bursts. Runs entirely in the browser; files are never uploaded and originals are never changed (saved copies carry your rotations).
 
-**Privacy.** Your files never leave your browser. The app sends anonymous usage stats and error reports, never file names, to see what to fix. You can switch it off in Settings; the full details are in the app's privacy dialog.
+**Privacy.** Your files never leave your browser. The app sends anonymous usage stats and error reports, never file names, to see what to fix. You can switch it off in Settings; the full details are in the app's privacy dialog. The totals are public: [what to support](https://eu.posthog.com/shared/dtra6aU5ULqNZsAJHVK05eHxNUkFpA).
 
 ## Run
 
