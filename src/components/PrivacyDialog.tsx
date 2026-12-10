@@ -56,7 +56,7 @@ function PrivacyDialog({ onClose }: { onClose: () => void }) {
             anonymity.
           </li>
           <li>
-            Your setup: browser, operating system, screen size, language and country. And roughly how long since your last visit (only the date is remembered in your
+            Your setup: browser, operating system, screen size, language and time zone. And roughly how long since your last visit (only the date is remembered in your
             browser).
           </li>
           <li>Speed: how long importing and saving take.</li>

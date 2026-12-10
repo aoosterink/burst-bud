@@ -84,7 +84,7 @@ A file that won't decode is a skipped file in the Shoot profile, not a Failure.
 - **Returning:** `days_since_last_visit`: `first` / `0` / `1` / `2-3` / `4-7` / `8-14` / `15-30` / `31-90` / `90+`, from the date stored in `burst:last-visit` (date only, no ID; not written, and deleted, when tracking is off or GPC/DNT is on).
 - **Settings:** `theme` (system / light / dark), `autoplay`, `sound`, `rotate_one`, `focus_mode`, `last_view` (timeline / overview), `versions_behind` (unseen What's new entries).
 - **Capabilities:** `fs_access`, `opfs`, `fullscreen`, `pointer` (coarse / fine), `dpr`, `cpu_cores`, `device_memory_gb` (rounded).
-- **From PostHog:** browser, OS, device type, screen and viewport, language, and country. City and region are discarded.
+- **From PostHog:** browser, OS, device type, screen and viewport, language, and time zone (`$timezone`). No location: cookieless mode drops the IP before GeoIP runs, so there is no country, city or region.
 
 ## Action summary (batched)
 
