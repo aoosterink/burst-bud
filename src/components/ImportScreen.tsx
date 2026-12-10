@@ -62,9 +62,9 @@ export function ImportScreen({ onOpen, resume }: Props) {
       return;
     }
     setProgress(`Reading capture times… 0 / ${scan.files.length}`);
-    const items = await buildItems(scan.files, (done, total) => setProgress(`Reading capture times… ${done} / ${total}`));
+    const items = sortByCapture(await buildItems(scan.files, (done, total) => setProgress(`Reading capture times… ${done} / ${total}`)));
     shootScanned(items, scan.stats, includeSub, gapMs);
-    setLoaded({ scan, handle, items: sortByCapture(items) });
+    setLoaded({ scan, handle, items });
     setProgress(null);
   }
 

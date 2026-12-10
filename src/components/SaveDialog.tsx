@@ -26,6 +26,8 @@ type Phase =
   | { kind: 'zipping'; part: number; done: number; total: number }
   | { kind: 'zipped'; downloaded: number[]; error?: string };
 
+/** Milliseconds since `t0` (and `t0` itself with no argument); only called from event handlers. */
+const elapsed = (t0 = 0) => performance.now() - t0;
 const cleanName = (s: string) => s.replace(/[/\\:*?"<>|]+/g, '-').replace(/^\.+/, '').trim();
 
 export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Props) {
@@ -78,9 +80,9 @@ export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Pr
     if (newFolder && !name) return setPhase({ kind: 'setup', error: 'Give the new folder a name.' });
     rememberNames([name]);
     saveStarted({ mode: 'folder', include_raw: includeRaw, new_folder: newFolder });
-    const t0 = performance.now();
+    const t0 = elapsed();
     const finished = (outcome: 'completed' | 'stopped' | 'refused' | 'failed', r?: { copied: number; skipped: number; failed: string[] }) =>
-      saveFinished({ mode: 'folder', outcome, copied: r?.copied ?? 0, skipped: r?.skipped ?? 0, failed: r?.failed.length ?? 0, ms: performance.now() - t0, files: plan.length, bytes });
+      saveFinished({ mode: 'folder', outcome, copied: r?.copied ?? 0, skipped: r?.skipped ?? 0, failed: r?.failed.length ?? 0, ms: elapsed(t0), files: plan.length, bytes });
     let dest: FileSystemDirectoryHandle;
     try {
       const parent = await pickDestination(startIn);
@@ -118,11 +120,11 @@ export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Pr
     releaseLastDownload();
     rememberNames([zipFolder]);
     saveStarted({ mode: 'zip', include_raw: includeRaw, zip_parts: parts.length });
-    const t0 = performance.now();
+    const t0 = elapsed();
     const part = parts[i];
     const partBytes = part.reduce((s, e) => s + e.file.size, 0);
     const finished = (outcome: 'completed' | 'failed') =>
-      saveFinished({ mode: 'zip', outcome, copied: outcome === 'completed' ? part.length : 0, skipped: 0, failed: outcome === 'failed' ? part.length : 0, ms: performance.now() - t0, files: part.length, bytes: partBytes });
+      saveFinished({ mode: 'zip', outcome, copied: outcome === 'completed' ? part.length : 0, skipped: 0, failed: outcome === 'failed' ? part.length : 0, ms: elapsed(t0), files: part.length, bytes: partBytes });
     try {
       const blob = await buildZip(part, zipFolder, (done, total) => setPhase({ kind: 'zipping', part: i, done, total }));
       downloadBlob(blob, zipName(i));

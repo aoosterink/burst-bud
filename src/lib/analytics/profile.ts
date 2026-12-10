@@ -1,4 +1,4 @@
-import { buildGroups } from '../group';
+import { buildGroups, sortByCapture } from '../group';
 import type { MediaItem } from '../types';
 import { median, round2, roundCounts } from './round';
 
@@ -36,7 +36,9 @@ export function cameraName(make?: unknown, model?: unknown): string | undefined 
 }
 
 /** The Shoot profile on `shoot_scanned`: counts and shapes, never names or dates. */
-export function shootProfile(items: MediaItem[], stats: ScanStats, includeSub: boolean, gapMs: number): Record<string, unknown> {
+export function shootProfile(unsorted: MediaItem[], stats: ScanStats, includeSub: boolean, gapMs: number): Record<string, unknown> {
+  // Bursts and frame intervals only make sense in capture order.
+  const items = sortByCapture(unsorted);
   const photos = items.filter((i) => i.kind === 'photo');
   const sized = photos.filter((p) => p.width && p.height);
   const mp = sized.map((p) => (p.width! * p.height!) / 1e6);

@@ -3,7 +3,8 @@ import { APP_VERSION, CHANGELOG, releasesSince, type Change, type Release } from
 import { MiniStage, SHORTCUT_DEMOS, press, useDemo, type Demo } from './ShortcutsOverlay';
 import { SettingsScene, VersionScene } from './ChangelogScenes';
 import { VideoDemo } from './VideoDemo';
-import { act, preview, type Place } from '../lib/analytics';
+import { act, LAST_VISIT_KEY, preview, type Place } from '../lib/analytics';
+import { DEV_OVERRIDE_KEY } from '../lib/analytics/gates';
 
 const SEEN_KEY = 'burst:seen-version';
 /** The last version before the changelog existed: people who used the app then have other burst: keys. */
@@ -17,7 +18,8 @@ function unseenOnLoad(): Release[] {
   try {
     let seen = localStorage.getItem(SEEN_KEY);
     if (!seen) {
-      const usedBefore = Object.keys(localStorage).some((k) => k.startsWith('burst:'));
+      // The analytics keys are written on every first visit before this runs: they don't count.
+      const usedBefore = Object.keys(localStorage).some((k) => k.startsWith('burst:') && k !== LAST_VISIT_KEY && k !== DEV_OVERRIDE_KEY);
       if (!usedBefore) {
         localStorage.setItem(SEEN_KEY, APP_VERSION);
         return [];
