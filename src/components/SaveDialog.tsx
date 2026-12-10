@@ -6,6 +6,7 @@ import type { Rotation } from '../lib/rotate';
 import { buildZip, downloadBlob, releaseLastDownload, splitParts, zipSize } from '../lib/zipPicks';
 import { plural } from '../lib/format';
 import { SOURCE_URL } from '../lib/links';
+import { rememberNames, report, saveDialogClosed, saveDialogOpened, saveFinished, saveStarted } from '../lib/analytics';
 
 interface Props {
   shootName: string;
@@ -42,6 +43,14 @@ export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Pr
     return () => d.close();
   }, []);
 
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return; // StrictMode runs effects twice in dev
+    opened.current = true;
+    saveDialogOpened(zipMode ? 'zip' : 'folder', kept.length);
+  }, [zipMode, kept.length]);
+  useEffect(() => () => saveDialogClosed(), []);
+
   const rawCount = kept.filter((k) => k.raw).length;
   const basePlan = useMemo(() => planSave(kept, includeRaw, rotationOf), [kept, includeRaw, rotationOf]);
   // Turned picks are saved from turned copies (metadata only); building them reads a few headers.
@@ -67,22 +76,39 @@ export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Pr
   async function startFolder() {
     const name = cleanName(folderName);
     if (newFolder && !name) return setPhase({ kind: 'setup', error: 'Give the new folder a name.' });
+    rememberNames([name]);
+    saveStarted({ mode: 'folder', include_raw: includeRaw, new_folder: newFolder });
+    const t0 = performance.now();
+    const finished = (outcome: 'completed' | 'stopped' | 'refused' | 'failed', r?: { copied: number; skipped: number; failed: string[] }) =>
+      saveFinished({ mode: 'folder', outcome, copied: r?.copied ?? 0, skipped: r?.skipped ?? 0, failed: r?.failed.length ?? 0, ms: performance.now() - t0, files: plan.length, bytes });
     let dest: FileSystemDirectoryHandle;
     try {
       const parent = await pickDestination(startIn);
+      rememberNames([parent.name]);
       dest = newFolder ? await parent.getDirectoryHandle(name, { create: true }) : parent;
     } catch (e) {
-      if ((e as DOMException)?.name === 'AbortError') return; // picker closed
+      if ((e as DOMException)?.name === 'AbortError') return finished('stopped'); // picker closed
       // Usually the browser refusing that spot (e.g. a system folder) or edit access being declined.
+      report(e, { message: 'The browser refused the save folder', fingerprint: 'save-folder-refused' });
+      finished('refused');
       return setPhase({ kind: 'setup', folderBlocked: true });
     }
     stop.current = false;
-    const result = await savePicks(
-      dest,
-      plan,
-      (progress) => setPhase({ kind: 'saving', progress, dest: dest.name }),
-      () => stop.current,
-    );
+    let result: SaveProgress;
+    try {
+      result = await savePicks(
+        dest,
+        plan,
+        (progress) => setPhase({ kind: 'saving', progress, dest: dest.name }),
+        () => stop.current,
+      );
+    } catch (e) {
+      report(e, { message: 'Saving the picks failed', fingerprint: 'save-folder' });
+      finished('failed');
+      return setPhase({ kind: 'setup', error: 'Saving stopped with an error. Try again, or pick another folder.' });
+    }
+    const outcome = stop.current ? 'stopped' : result.failed.length && !result.copied && !result.skipped ? 'failed' : 'completed';
+    finished(outcome, result);
     setPhase({ kind: 'done', progress: result, dest: dest.name, stopped: stop.current });
   }
 
@@ -90,12 +116,22 @@ export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Pr
   async function downloadPart(i: number) {
     const before = phase.kind === 'zipped' ? phase.downloaded : [];
     releaseLastDownload();
+    rememberNames([zipFolder]);
+    saveStarted({ mode: 'zip', include_raw: includeRaw, zip_parts: parts.length });
+    const t0 = performance.now();
+    const part = parts[i];
+    const partBytes = part.reduce((s, e) => s + e.file.size, 0);
+    const finished = (outcome: 'completed' | 'failed') =>
+      saveFinished({ mode: 'zip', outcome, copied: outcome === 'completed' ? part.length : 0, skipped: 0, failed: outcome === 'failed' ? part.length : 0, ms: performance.now() - t0, files: part.length, bytes: partBytes });
     try {
-      const blob = await buildZip(parts[i], zipFolder, (done, total) => setPhase({ kind: 'zipping', part: i, done, total }));
+      const blob = await buildZip(part, zipFolder, (done, total) => setPhase({ kind: 'zipping', part: i, done, total }));
       downloadBlob(blob, zipName(i));
+      finished('completed');
       setPhase({ kind: 'zipped', downloaded: [...new Set([...before, i])] });
     } catch (e) {
       console.error(e);
+      report(e, { message: 'Building the ZIP failed', fingerprint: 'zip-build' });
+      finished('failed');
       // Usually the browser refusing to hold another large file ("Failed to fetch").
       setPhase({
         kind: 'zipped',

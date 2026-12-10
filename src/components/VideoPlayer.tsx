@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { MediaItem } from '../lib/types';
+import { firstPhotoShown } from '../lib/analytics';
 import { setAspect } from '../lib/images';
 import { useElementSize, useRotation } from '../lib/hooks';
 import type { Rotation } from '../lib/rotate';
@@ -48,6 +49,7 @@ export function VideoPlayer({ item, onAspect }: { item: MediaItem; onAspect: (a:
         const shown = entry.cssRotation % 180 ? 1 / a : a;
         setAspect(item.id, shown);
         onAspect(shown);
+        firstPhotoShown();
       }
       sync();
     };

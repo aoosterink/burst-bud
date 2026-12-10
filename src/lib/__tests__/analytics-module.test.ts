@@ -94,8 +94,13 @@ describe('analytics module', () => {
     a.rememberNames(PATHS, ROOT);
 
     a.shootOpening('upload', { picker_blocked: true });
-    a.track('shoot_scanned', { files_total: 3, ext_counts: { jpg: 2, mov: 1 }, cameras: { 'Test Burst Cam': 2 } });
-    a.shootOpened('new', 1000);
+    const photo = (n: number) => ({ id: `${ROOT}/CANARY_IMG_084${n}.JPG`, kind: 'photo' as const, name: `CANARY_IMG_084${n}.JPG`, folder: 'CANARY_Morning', file: new File(['xx'], `CANARY_IMG_084${n}.JPG`), time: 1_700_000_000_000 + n * 100, exifTime: true, camera: 'Test Burst Cam', width: 6000, height: 4000 });
+    const shoot = [photo(1), photo(2), photo(3)];
+    a.shootScanned(shoot, { exts: ['jpg', 'jpg', 'jpg'], skipped: { txt: 1 } }, true, 1000);
+    a.shootOpened(shoot, 1000, 3);
+    a.shootOpened(shoot, 1000, 3); // StrictMode: once per Shoot
+    a.importTiming(true);
+    a.localCopyDone(true);
     a.act('keep', 'stage', 'key:Space');
     a.act('gap_typed', 'topbar', 'key:Enter', { from_ms: 1000, to_ms: 1500 });
     a.seek('hold-slide', 3, {});
@@ -114,7 +119,10 @@ describe('analytics module', () => {
 
     const sent = fake().sent;
     const names = sent.map((e) => e.event);
-    expect(names).toEqual(expect.arrayContaining(['page_loaded', 'shoot_opening', 'shoot_scanned', 'shoot_opened', 'first_keep', 'first_review', 'save_started', '$exception', 'action_summary']));
+    expect(names.filter((n) => n === 'shoot_opened')).toHaveLength(1);
+    expect(sent.find((e) => e.event === 'shoot_scanned')!.properties).toMatchObject({ photos: 3, bursts: 1, cameras: { 'Test Burst Cam': 3 }, skipped_counts: { txt: 1 }, frame_interval_median_ms: 100 });
+    expect(sent.find((e) => e.event === 'timing_import')!.properties).toMatchObject({ route: 'upload', files_total: 3, local_copy_ms: expect.any(Number) });
+    expect(names).toEqual(expect.arrayContaining(['page_loaded', 'shoot_opening', 'shoot_scanned', 'shoot_opened', 'timing_import', 'first_keep', 'first_review', 'save_started', '$exception', 'action_summary']));
     for (const e of sent) expect(checkEvent(e), e.event).toEqual([]);
     expect(JSON.stringify(sent)).not.toMatch(/canary/i);
 

@@ -18,6 +18,7 @@ import { seekVideoBy, seekVideoTo, toggleVideo, toggleVideoMute } from '../lib/v
 import { turn } from '../lib/rotate';
 import { RotateButton } from './RotateButton';
 import { getSettings, useSettings } from '../lib/settings';
+import { shootOpened } from '../lib/analytics';
 
 type View = 'timeline' | 'overview';
 const VIEW_KEY = 'burst:view';
@@ -48,6 +49,8 @@ interface Props {
 
 export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Props) {
   const { state, dispatch, groups, visibleGroups, focused, frameIndex, counts, statusOf, rotationOf } = useReview(shoot, initialGapMs);
+  // The review screen is up: once per Shoot (the analytics module ignores repeats).
+  useEffect(() => shootOpened(shoot, state.gapMs, shoot.items.length), [shoot, state.gapMs]);
 
   // Stable labels: photo bursts are numbered 01…, videos V1…, over the whole shoot.
   const labels = useMemo(() => {

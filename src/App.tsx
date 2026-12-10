@@ -17,6 +17,7 @@ import {
   type SavedSession,
 } from './lib/session';
 import type { Shoot } from './lib/store';
+import { importTiming, localCopyDone, report, shootClosed, shootOpening } from './lib/analytics';
 
 type Phase = 'boot' | 'import' | 'review';
 
@@ -42,6 +43,7 @@ export default function App() {
   const reopen = useCallback(
     async (s: SavedSession, requestPermission: boolean) => {
       setResumeBusy(`Opening ${s.rootName}…`);
+      shootOpening(requestPermission ? 'resume' : 'auto-resume');
       try {
         let scan;
         if (s.source === 'handle' && s.handle) {
@@ -56,7 +58,8 @@ export default function App() {
         setSaveState({ kind: 'saved' });
         enterReview(shoot, undefined, s.source === 'handle' ? s.handle : undefined); // gap, position, labels and undo come back from localStorage
         return true;
-      } catch {
+      } catch (e) {
+        report(e, { message: 'Reopening the last shoot failed', fingerprint: 'resume' });
         return false;
       } finally {
         setResumeBusy(null);
@@ -87,6 +90,7 @@ export default function App() {
   async function onOpen(shoot: Shoot, gapMs: number, origin: ImportOrigin) {
     const gen = ++generation.current;
     enterReview(shoot, gapMs, origin.handle);
+    importTiming(!origin.handle);
     const session: SavedSession = { rootName: shoot.rootName, source: 'handle', includeSub: origin.includeSub, savedAt: Date.now() };
     if (origin.handle) {
       const ok = await saveSession({ ...session, handle: origin.handle });
@@ -99,6 +103,7 @@ export default function App() {
     const copied = await copyToLocal(origin.scan.files, (done, total) => {
       if (gen === generation.current && (done % 10 === 0 || done === total)) setSaveState({ kind: 'copying', done, total });
     });
+    localCopyDone(copied);
     if (gen !== generation.current) return;
     const saved: SavedSession = { ...session, source: 'opfs', mtimes: mtimesOf(origin.scan.files) };
     const ok = copied && (await saveSession(saved));
@@ -108,6 +113,7 @@ export default function App() {
 
   const leave = useCallback(() => {
     generation.current++;
+    shootClosed();
     clearImageCaches();
     setOpen(null);
     setPhase('import');

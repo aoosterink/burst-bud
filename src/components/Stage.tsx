@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { firstPhotoShown } from '../lib/analytics';
 import { aspectOf, loadFull, loadPreview, loadThumb, naturalSizeOf, peekFull, peekPreview, prefetchAround, setPreviewWidth } from '../lib/images';
 import { useElementSize, useRotation, useThumb } from '../lib/hooks';
 import { retainVideos } from '../lib/video';
@@ -540,6 +541,7 @@ function PreviewCanvas({ item, width, height, view, onAspect }: { item: MediaIte
         ctx.clearRect(0, 0, c.width, c.height);
         ctx.drawImage(bmp, c.width / 2 - (view?.x ?? 0.5) * zw, c.height / 2 - (view?.y ?? 0.5) * zh, zw, zh);
         painted.current = { id: `${item.id}@${rotation}`, full };
+        firstPhotoShown();
         setMissing(false);
         onAspect(a);
       } catch {

@@ -112,7 +112,7 @@ export async function readLocal(rootName: string, mtimes: Record<string, number>
     const t = mtimes[f.path];
     return t === undefined ? f : { path: f.path, file: new File([f.file], f.file.name, { type: f.file.type, lastModified: t }) };
   });
-  return { rootName, files };
+  return { rootName, files, stats: scan.stats };
 }
 
 export const mtimesOf = (files: ScannedFile[]) => Object.fromEntries(files.map((f) => [f.path, f.file.lastModified]));

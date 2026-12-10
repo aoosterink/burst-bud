@@ -6,7 +6,7 @@ import { getSettings, subscribeSettings } from '../settings';
 import { isTimeout } from '../timeout';
 import { browserPrivacySignal, computeGate, devOverride, type Environment, type Gate } from './gates';
 import { currentInput, installInputTracker, type Input } from './input';
-import { daysBucket, localDate, round2, type DaysBucket } from './round';
+import { daysBucket, localDate, round2, roundCounts, type DaysBucket } from './round';
 import { sanitizeEvent } from './sanitize';
 import { ActionSummary, type SeekMethod, type VisitEnd } from './summary';
 
@@ -21,6 +21,8 @@ import { ActionSummary, type SeekMethod, type VisitEnd } from './summary';
 
 export { rememberNames } from './scrub';
 export { extOf, cameraName, type ScanStats } from './profile';
+import { shootProfile, type ScanStats } from './profile';
+import type { MediaItem } from '../types';
 export type { SeekMethod } from './summary';
 
 export type Place =
@@ -222,7 +224,7 @@ export function initAnalytics() {
   setInterval(() => flushSummary(), SUMMARY_EVERY_MS);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flushSummary(true));
   window.addEventListener('pagehide', () => {
-    flushImportTiming();
+    flushImportTiming(true);
     flushSummary(true, lastExit ?? (unsavedKeeps ? 'closed-unsaved' : 'closed'));
   });
 }
@@ -242,22 +244,55 @@ function flushSummary(beacon = false, visitEnd?: VisitEnd) {
 
 export const setPhase = (p: Phase) => void (phase = p);
 
-/** Funnel: the person picked a route into a Shoot. */
-export function shootOpening(route: 'picker' | 'upload' | 'drop' | 'resume' | 'auto-resume', extra: { drop_kind?: 'handle' | 'entries' | 'loose'; picker_blocked?: boolean } = {}) {
-  setPhase(route === 'resume' || route === 'auto-resume' ? 'resume' : 'import');
-  track('shoot_opening', { route, ...extra });
+type Route = 'picker' | 'upload' | 'drop' | 'resume' | 'auto-resume';
+const isResume = (r: Route | undefined) => r === 'resume' || r === 'auto-resume';
+let route: Route | undefined;
+let openingAt = 0;
+/** The last scan, for timing_import once the Shoot is opened. */
+let scanTiming: Record<string, unknown> | null = null;
+let openedToken: object | null = null;
+
+/** Funnel: the person picked a route into a Shoot (after the picker closed, on drop, on Resume). */
+export function shootOpening(r: Route, extra: { drop_kind?: 'handle' | 'entries' | 'loose'; picker_blocked?: boolean } = {}) {
+  route = r;
+  openingAt = now();
+  setPhase(isResume(r) ? 'resume' : 'import');
+  track('shoot_opening', { route: r, ...extra });
 }
 
-export function shootOpened(state: 'new' | 'resumed', gapMs: number) {
+/** The scan of a new folder is done (files listed, EXIF read): the Shoot profile, or nothing found. */
+export function shootScanned(items: MediaItem[], stats: ScanStats, includeSub: boolean, gapMs: number) {
+  if (!sendable() || isResume(route)) return;
+  if (!items.length) {
+    track('shoot_scanned', { result: 'nothing-found', skipped_counts: roundCounts(stats.skipped) });
+    return;
+  }
+  const profile = shootProfile(items, stats, includeSub, gapMs);
+  scanTiming = { route: route ?? 'picker', scan_ms: round2(now() - openingAt), files_total: profile.files_total, size_total: profile.size_total };
+  track('shoot_scanned', profile);
+}
+
+/**
+ * The review screen is up. `token` is the Shoot: StrictMode and re-renders call this more than
+ * once per Shoot. New or resumed follows from the route; a resume sends its timing here.
+ */
+export function shootOpened(token: object, gapMs: number, filesTotal: number) {
+  if (openedToken === token) return;
+  openedToken = token;
+  const state = isResume(route) ? 'resumed' : 'new';
   shootState = state;
   setPhase('review');
   firstPhotoFrom = now();
   track('shoot_opened', { shoot_state: state, gap_ms: round2(gapMs) });
+  if (state === 'resumed') track('timing_resume', { resume_ms: round2(now() - openingAt), route, files_total: round2(filesTotal) });
 }
 
 export function shootClosed() {
   shootState = undefined;
   firstPhotoFrom = null;
+  openedToken = null;
+  route = undefined;
+  flushImportTiming();
   setPhase('import');
 }
 
@@ -270,21 +305,40 @@ export function firstPhotoShown() {
 
 // Import timing: sent once the local copy is done on the routes that make one.
 let pendingImport: Record<string, unknown> | null = null;
-export function importTiming(t: { route: string; scanMs: number; filesTotal: number; sizeTotal: number; awaitCopy: boolean }) {
+let copyFrom = 0;
+/** A new Shoot was opened; `awaitCopy` when a local copy starts now (its time goes on the same event). */
+export function importTiming(awaitCopy: boolean) {
   flushImportTiming();
-  const props = { route: t.route, scan_ms: round2(t.scanMs), files_total: round2(t.filesTotal), size_total: round2(t.sizeTotal) };
-  if (t.awaitCopy) pendingImport = props;
-  else track('timing_import', props);
+  if (!scanTiming) return;
+  if (awaitCopy) {
+    pendingImport = scanTiming;
+    copyFrom = now();
+  } else track('timing_import', scanTiming);
+  scanTiming = null;
 }
-export function localCopyDone(ms: number) {
+/** The local copy finished (ok) or gave up. */
+export function localCopyDone(ok: boolean) {
   if (!pendingImport) return;
-  track('timing_import', { ...pendingImport, local_copy_ms: round2(ms) });
+  track('timing_import', ok ? { ...pendingImport, local_copy_ms: round2(now() - copyFrom) } : pendingImport);
   pendingImport = null;
 }
-function flushImportTiming() {
-  if (pendingImport) track('timing_import', pendingImport, true);
+function flushImportTiming(beacon = false) {
+  if (pendingImport) track('timing_import', pendingImport, beacon);
   pendingImport = null;
 }
+
+export function saveDialogOpened(mode: 'folder' | 'zip', keepers: number) {
+  setPhase('save');
+  track('save_dialog_opened', { mode, keepers: round2(keepers) });
+}
+
+export function saveStarted(p: { mode: 'folder' | 'zip'; include_raw: boolean; new_folder?: boolean; zip_parts?: number }) {
+  setPhase('save');
+  track('save_started', p.zip_parts === undefined ? p : { ...p, zip_parts: round2(p.zip_parts) });
+}
+
+/** The save dialog closed: back to reviewing. */
+export const saveDialogClosed = () => setPhase(shootState ? 'review' : 'import');
 
 export function saveFinished(p: { mode: 'folder' | 'zip'; outcome: 'completed' | 'stopped' | 'refused' | 'failed'; copied: number; skipped: number; failed: number; ms: number; files: number; bytes: number }) {
   if (p.outcome === 'completed' && p.copied > 0) unsavedKeeps = false;

@@ -2,13 +2,14 @@ import { useMemo, useRef, useState } from 'react';
 import { buildGroups, sortByCapture } from '../lib/group';
 import {
   buildItems,
-  isMediaName,
   scanDirectoryHandle,
+  scanEntryTree,
   scanFileList,
+  scanLoose,
   supportsDirectoryPicker,
   type ScanResult,
-  type ScannedFile,
 } from '../lib/scan';
+import { report, shootOpening, shootScanned } from '../lib/analytics';
 import type { MediaItem } from '../lib/types';
 import { ThemeToggle } from './ThemeToggle';
 import type { Shoot } from '../lib/store';
@@ -38,35 +39,6 @@ interface Loaded {
   items: MediaItem[]; // all items, sorted
 }
 
-/** Walk a dropped folder (FileSystemEntry API, every browser), skipping hidden files. */
-async function readEntryTree(root: FileSystemDirectoryEntry): Promise<ScannedFile[]> {
-  const out: ScannedFile[] = [];
-  const readAll = (dir: FileSystemDirectoryEntry) =>
-    new Promise<FileSystemEntry[]>((resolve, reject) => {
-      const reader = dir.createReader();
-      const acc: FileSystemEntry[] = [];
-      const next = () =>
-        reader.readEntries((batch) => {
-          if (!batch.length) return resolve(acc);
-          acc.push(...batch);
-          next(); // readEntries returns at most ~100 entries per call
-        }, reject);
-      next();
-    });
-  async function walk(dir: FileSystemDirectoryEntry, prefix: string) {
-    for (const entry of await readAll(dir)) {
-      if (entry.name.startsWith('.')) continue;
-      if (entry.isDirectory) await walk(entry as FileSystemDirectoryEntry, `${prefix}${entry.name}/`);
-      else if (isMediaName(entry.name)) {
-        const file = await new Promise<File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej));
-        out.push({ path: prefix + entry.name, file });
-      }
-    }
-  }
-  await walk(root, '');
-  return out;
-}
-
 const subfolderCount = (items: MediaItem[]) => new Set(items.map((i) => i.folder).filter(Boolean)).size;
 
 export function ImportScreen({ onOpen, resume }: Props) {
@@ -78,15 +50,19 @@ export function ImportScreen({ onOpen, resume }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
+  /** The folder picker exists but was blocked, so the upload input stood in. */
+  const pickerBlocked = useRef(false);
 
   async function ingest(scan: ScanResult, handle?: FileSystemDirectoryHandle) {
     if (!scan.files.length) {
+      shootScanned([], scan.stats, includeSub, gapMs);
       setError(`No photos or videos found in “${scan.rootName}”.`);
       setProgress(null);
       return;
     }
     setProgress(`Reading capture times… 0 / ${scan.files.length}`);
     const items = await buildItems(scan.files, (done, total) => setProgress(`Reading capture times… ${done} / ${total}`));
+    shootScanned(items, scan.stats, includeSub, gapMs);
     setLoaded({ scan, handle, items: sortByCapture(items) });
     setProgress(null);
   }
@@ -126,17 +102,20 @@ export function ImportScreen({ onOpen, resume }: Props) {
       const handle = handlePromise ? await handlePromise.catch(() => null) : null;
       if (handle?.kind === 'directory') {
         const dir = handle as FileSystemDirectoryHandle;
+        shootOpening('drop', { drop_kind: 'handle' });
         await ingest(await scanDirectoryHandle(dir, true, (n) => setProgress(`Scanning folder… ${n} files`)), dir);
         return;
       }
       const dirEntry = entries.length === 1 && entries[0].isDirectory ? (entries[0] as FileSystemDirectoryEntry) : null;
       if (dirEntry) {
-        await ingest({ rootName: dirEntry.name, files: await readEntryTree(dirEntry) });
+        shootOpening('drop', { drop_kind: 'entries' });
+        await ingest(await scanEntryTree(dirEntry));
         return;
       }
-      const files = looseFiles.filter((f) => isMediaName(f.name) && !f.name.startsWith('.'));
-      await ingest({ rootName: 'Dropped files', files: files.map((file) => ({ path: file.name, file })) });
+      shootOpening('drop', { drop_kind: 'loose' });
+      await ingest(scanLoose(looseFiles));
     } catch (err) {
+      report(err, { message: 'Scanning a dropped folder failed', fingerprint: 'scan:drop' });
       setError(String((err as Error)?.message ?? err));
       setProgress(null);
     }
@@ -162,18 +141,25 @@ export function ImportScreen({ onOpen, resume }: Props) {
       // Fall back to the plain folder upload input, which works everywhere.
       const blocked = name === 'SecurityError' || name === 'NotAllowedError' || name === 'TypeError' || (name === 'AbortError' && performance.now() - asked < 400);
       if (blocked) {
+        pickerBlocked.current = true;
+        report(e, { message: 'The folder picker was blocked', fingerprint: `picker-blocked:${name}` });
         inputRef.current?.click();
         // If that is blocked too (e.g. an automation extension intercepts every file dialog on
         // this tab), the input opens nothing either: say so instead of doing nothing.
         setError('Your browser didn’t open the folder dialog. Drag the folder onto this page instead, or open Burst Bud in a new tab without browser-automation extensions attached.');
-      } else if (name !== 'AbortError') setError(String((e as Error)?.message ?? e));
+      } else if (name !== 'AbortError') {
+        report(e, { message: 'The folder picker failed', fingerprint: 'picker-error' });
+        setError(String((e as Error)?.message ?? e));
+      }
       return;
     }
     try {
+      shootOpening('picker');
       setProgress('Scanning folder…');
       const scan = await scanDirectoryHandle(handle, true, (n) => setProgress(`Scanning folder… ${n} files`));
       await ingest(scan, handle);
     } catch (e) {
+      report(e, { message: 'Scanning a picked folder failed', fingerprint: 'scan:picker' });
       setError(String((e as Error)?.message ?? e));
       setProgress(null);
     }
@@ -299,8 +285,15 @@ export function ImportScreen({ onOpen, resume }: Props) {
             onChange={async (e) => {
               if (!e.target.files?.length) return;
               setError(null);
+              shootOpening('upload', { picker_blocked: pickerBlocked.current });
               setProgress('Scanning folder…');
-              await ingest(scanFileList(e.target.files, true));
+              try {
+                await ingest(scanFileList(e.target.files, true));
+              } catch (err) {
+                report(err, { message: 'Scanning an uploaded folder failed', fingerprint: 'scan:upload' });
+                setError(String((err as Error)?.message ?? err));
+                setProgress(null);
+              }
               e.target.value = '';
             }}
           />
