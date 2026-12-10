@@ -66,7 +66,7 @@
   animation: rise 360ms var(--ease-out) both;
 }
 .show-copy h1 {
-  font-family: Unbounded, Inter, sans-serif;
+  font-family: Unbounded, 'Inter Variable', Inter, sans-serif;
   font-size: clamp(40px, 4.3vw, 62px);
   line-height: 1;
   font-weight: 700;
@@ -75,7 +75,7 @@
 }
 .show-copy p {
   margin-top: 12px;
-  font-family: Unbounded, Inter, sans-serif;
+  font-family: Unbounded, 'Inter Variable', Inter, sans-serif;
   font-size: clamp(17px, 1.7vw, 24px);
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -142,7 +142,7 @@
   transition: opacity 140ms var(--ease-out);
 }
 .drop-veil span {
-  font-family: Unbounded, Inter, sans-serif;
+  font-family: Unbounded, 'Inter Variable', Inter, sans-serif;
   font-size: 26px;
   font-weight: 700;
   color: var(--accent-fg);

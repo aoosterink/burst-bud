@@ -52,7 +52,7 @@
   --hero-shadow: 0 2px 30px rgb(0 0 0 / 0.6);
   --film-filter: saturate(0.85) brightness(0.78);
   --film-done-filter: grayscale(0.7) brightness(0.45);
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: 'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
   font-feature-settings: 'tnum' 1, 'cv11' 1;
   color: var(--text);
   background: var(--bg);
@@ -121,7 +121,7 @@ h1, h2, h3, p { margin: 0; }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; }
 button:disabled { cursor: default; opacity: 0.4; }
 button:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
-kbd { font: 500 10px/1 Inter, sans-serif; padding: 3px 5px; border-radius: 4px; background: rgb(0 0 0 / 0.18); margin-left: 6px; opacity: 0.75; }
+kbd { font: 500 10px/1 'Inter Variable', Inter, sans-serif; padding: 3px 5px; border-radius: 4px; background: rgb(0 0 0 / 0.18); margin-left: 6px; opacity: 0.75; }
 
 .muted { color: var(--muted); }
 .small { font-size: 12px; }
@@ -197,7 +197,7 @@ kbd { font: 500 10px/1 Inter, sans-serif; padding: 3px 5px; border-radius: 4px; 
 .stepper button:hover { background: var(--btn); }
 .gap-field { display: inline-flex; align-items: baseline; gap: 2px; padding: 0 4px; border-radius: 5px; cursor: text; }
 .gap-field:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
-.gap-field input { width: 3.2em; background: none; border: 0; color: var(--text); font: 500 13px/30px Inter, sans-serif; text-align: right; padding: 0; outline: none; }
+.gap-field input { width: 3.2em; background: none; border: 0; color: var(--text); font: 500 13px/30px 'Inter Variable', Inter, sans-serif; text-align: right; padding: 0; outline: none; }
 .gap-field span { font-size: 13px; color: var(--muted); }
 .stepper.labelled { background: var(--btn); padding-left: 14px; font-size: 13px; font-weight: 600; flex: none; }
 .stepper-label { margin-right: 6px; white-space: nowrap; }
@@ -205,7 +205,7 @@ kbd { font: 500 10px/1 Inter, sans-serif; padding: 3px 5px; border-radius: 4px; 
 /* ---------- review layout ---------- */
 .review { height: 100%; display: flex; flex-direction: column; min-width: 1024px; }
 .review-bar { gap: 20px; height: 68px; padding: 0 24px; position: relative; z-index: 40; }
-.logo { font-family: Unbounded, Inter, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; flex: none; }
+.logo { font-family: Unbounded, 'Inter Variable', Inter, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; flex: none; }
 .shoot { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; }
 .shoot h1 { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shoot .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -732,7 +732,7 @@ button.sliver:hover { filter: brightness(1.25); }
 .scene-flash-icon svg { width: 34px; height: 34px; }
 .scene-flash-key { display: flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; border-radius: 8px; background: rgb(0 0 0 / 0.55); color: #fff; font-size: 12px; font-weight: 600; }
 .scene-flash-key:not(:has(kbd + *)) { padding-right: 3px; }
-.scene-flash-key kbd { display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; margin: 0; border-radius: 6px; background: var(--accent); color: var(--accent-ink); opacity: 1; font: 600 12px/1 Inter, sans-serif; }
+.scene-flash-key kbd { display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; margin: 0; border-radius: 6px; background: var(--accent); color: var(--accent-ink); opacity: 1; font: 600 12px/1 'Inter Variable', Inter, sans-serif; }
 @keyframes scene-flash { 0% { opacity: 0; scale: 0.8; } 15% { opacity: 1; scale: 1; } 75% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1.06; } }
 
 .scene-settings { height: 360px; }
