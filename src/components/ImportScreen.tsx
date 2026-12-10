@@ -20,6 +20,7 @@ import { APP_VERSION } from '../changelog';
 import { openChangelog } from './WhatsNew';
 import './ImportScreen.css';
 import { SOURCE_URL } from '../lib/links';
+import { openPrivacy } from '../lib/privacy';
 
 export interface ImportOrigin {
   scan: ScanResult;
@@ -315,9 +316,14 @@ export function ImportScreen({ onOpen, resume }: Props) {
               <path d="M5.5 13.5h5M8 11v2.5" />
             </svg>
             <span>
-              Runs entirely in your browser · nothing is uploaded ·{' '}
-              <a href={SOURCE_URL} target="_blank" rel="noreferrer">
-                source code ↗
+              Runs entirely in your browser, your files are never uploaded.
+              <br />
+              <button className="trust-link" onClick={openPrivacy}>
+                I collect anonymous stats to help me improve the product ↗
+              </button>
+              .{' '}
+              <a href={SOURCE_URL} target="_blank" rel="noreferrer" onClick={() => act('source_link', 'import')}>
+                View the source code to exercise skepticism ↗
               </a>
             </span>
           </li>

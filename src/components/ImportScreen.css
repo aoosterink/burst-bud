@@ -176,8 +176,9 @@
   color: var(--text-soft);
 }
 .import-trust svg { flex: none; margin-top: 1px; color: var(--accent-fg); }
-.import-trust a { color: var(--accent-fg); font-weight: 500; text-decoration: none; }
-.import-trust a:hover { text-decoration: underline; }
+.import-trust a, .import-trust .trust-link { color: var(--accent-fg); font-weight: 500; text-decoration: none; }
+.import-trust .trust-link { font: inherit; font-weight: 500; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; }
+.import-trust a:hover, .import-trust .trust-link:hover { text-decoration: underline; }
 
 /* Theme switch, top-right over the hero. */
 .import-theme {

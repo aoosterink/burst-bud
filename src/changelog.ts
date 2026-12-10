@@ -33,6 +33,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.5.0',
+    date: '2026-12-10',
+    changes: [
+      {
+        title: 'Anonymous stats',
+        summary: 'Helps me see what to fix; never your files',
+        detail: 'Burst Bud now sends anonymous usage stats and error reports, so I can see what breaks and what to improve. Never your files or their names. Settings → Privacy says exactly what is sent, and the switch there turns it off.',
+      },
+    ],
+  },
+  {
     version: '0.4.0',
     date: '2026-12-07',
     changes: [

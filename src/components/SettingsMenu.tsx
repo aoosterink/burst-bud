@@ -3,11 +3,13 @@ import { setSetting, useSettings, type Settings } from '../lib/settings';
 import { APP_VERSION } from '../changelog';
 import { openChangelog } from './WhatsNew';
 import { act, type Place } from '../lib/analytics';
+import { openPrivacy } from '../lib/privacy';
 
 const ROWS: Array<{ key: keyof Settings; label: string; hint: string; section?: string; action?: string }> = [
   { key: 'autoplay', section: 'Videos', label: 'Play videos automatically', hint: 'As soon as you get to one. Off: press P or click to play', action: 'setting_autoplay' },
   { key: 'sound', label: 'Start videos with sound', hint: 'M mutes and unmutes, and changes this too', action: 'setting_sound' },
   { key: 'rotateOne', section: 'Rotate', label: 'Rotate only the photo you’re on', hint: 'R turns just this one; ⌥R turns the whole burst. Off: the other way round', action: 'setting_rotate_one' },
+  { key: 'shareStats', section: 'Privacy', label: 'Share anonymous stats', hint: 'Helps me see what to fix. Never your files or their names.' },
 ];
 
 /** Gear button with the viewer's settings (kept in this browser). */
@@ -76,6 +78,15 @@ export function SettingsPanel({ onWhatsNew }: { onWhatsNew?: () => void }) {
           <p className="settings-foot muted">
             <span>Saved in this browser.</span>
             <span className="settings-version">v{APP_VERSION}</span>
+            <button
+              className="link"
+              onClick={() => {
+                onWhatsNew?.();
+                openPrivacy();
+              }}
+            >
+              Privacy
+            </button>
             <button
               className="link"
               onClick={() => {

@@ -4,6 +4,8 @@ Action photo review: sort through burst shots and keep the one.
 
 Find the keepers in a shoot full of bursts. Runs entirely in the browser; files are never uploaded and originals are never changed (saved copies carry your rotations).
 
+**Privacy.** Your files never leave your browser. The app sends anonymous usage stats and error reports, never file names, to see what to fix. You can switch it off in Settings; the full details are in the app's privacy dialog.
+
 ## Run
 
 ```bash
@@ -38,3 +40,22 @@ Test data:
 - `src/lib/settings.ts`: the viewer's settings (autoplay, sound), kept in localStorage
 - `src/lib/video.ts`: the video element pool (buffered neighbours, positions) and keyboard control
 - `src/components/Stage.tsx`: the focus wave, hold-and-slide seeking, scrub strip
+- `src/lib/analytics/`: anonymous usage stats and failure reports (PostHog, cookieless); `docs/event-catalogue.md` lists every event and property, and the build only lets those through
+- `src/components/PrivacyDialog.tsx`: what is tracked and the switch to turn it off
+
+## Analytics and failure reports
+
+Nothing is sent without `VITE_POSTHOG_KEY`, from localhost or Vercel previews (unless the dev override is on: the "Send analytics" developer option or `?analytics=on`, which sends as `environment: dev` with debug logging in the console), when the Settings switch is off, or when the browser sends Global Privacy Control or Do Not Track. The event catalogue is in [`docs/event-catalogue.md`](docs/event-catalogue.md); setting up the PostHog project, dashboards and the leak alert is in [`docs/analytics-setup.md`](docs/analytics-setup.md).
+
+Environment variables (set them in Vercel for Production; all are optional, and the app builds and runs without any of them):
+
+| Variable | When | What |
+|---|---|---|
+| `VITE_POSTHOG_KEY` | build | The PostHog project API key (public, starts with `phc_`). Without it the analytics layer does nothing. |
+| `VITE_POSTHOG_HOST` | build | Where events go. Default `/a`, the reverse proxy to PostHog EU in `vercel.json` (and in the Vite dev server). |
+| `HOG_PERSONAL_API_KEY` | build | A PostHog personal API key with `error_tracking:write`, to upload source maps so failure reports show readable stack traces. |
+| `HOG_PROJECT_ID` | build | The PostHog project ID for the upload. Set both `HOG_*` variables or neither: with neither the upload is skipped; with both, a failed upload fails the build. |
+| `HOG_HOST` | build | PostHog's app host for the upload. Default `https://eu.posthog.com`. |
+| `VERCEL_GIT_COMMIT_SHA`, `VERCEL_ENV` | build | Set by Vercel. The commit is the release name on every event and on the source maps; `VERCEL_ENV` tells production from previews. |
+
+Checks: `npm run build` runs the analytics tests (the canary, allowlist and storage checks) before the Vite build. `npm run test:smoke` runs the Playwright smoke test (see `e2e/`), which imports a folder of canary file names and fails if any name, path or IP shows up in what would be sent.

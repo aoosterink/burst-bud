@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { setSetting, useSettings } from '../lib/settings';
 import { APP_VERSION } from '../changelog';
+import { DEV_OVERRIDE_KEY } from '../lib/analytics/gates';
 
 /**
  * Hidden developer options. Tap the Burst Bud logo (or the title on the import screen) five
@@ -34,6 +35,7 @@ export function DevOptions() {
   const [open, setOpen] = useState(false);
   const [guides, setGuides] = useState(() => read(GUIDES_KEY));
   const [slow, setSlow] = useState(() => read(SLOW_KEY));
+  const sendStats = read(DEV_OVERRIDE_KEY);
   const [view, setView] = useState(() => viewport());
   const [flash, setFlash] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -108,7 +110,7 @@ export function DevOptions() {
     write(KEY, false);
   };
   const resetSettings = () => {
-    for (const k of ['burst:settings', 'burst:theme', 'burst:muted', 'burst:seen-version']) localStorage.removeItem(k);
+    for (const k of ['burst:settings', 'burst:theme', 'burst:muted', 'burst:seen-version', DEV_OVERRIDE_KEY]) localStorage.removeItem(k);
     location.reload();
   };
   const forgetEverything = async () => {
@@ -139,6 +141,15 @@ export function DevOptions() {
           <DevSwitch label="Layout guides" hint="Outline the frame, slivers, neighbours and time labels" on={guides} onChange={(v) => toggle(GUIDES_KEY, v, setGuides)} />
           <DevSwitch label="A archives one photo" hint="A takes just the photo you’re on out of the burst; ⇧A archives the rest of the burst" on={archiveOne} onChange={(v) => setSetting('archiveOne', v)} />
           <DevSwitch label="Slow motion" hint="Every animation at a fifth of its speed" on={slow} onChange={(v) => toggle(SLOW_KEY, v, setSlow)} />
+          <DevSwitch
+            label="Send analytics"
+            hint="Send stats and errors from localhost and previews, tagged dev (debug logs in the console). Reloads"
+            on={sendStats}
+            onChange={(v) => {
+              write(DEV_OVERRIDE_KEY, v);
+              location.reload();
+            }}
+          />
           <p className="dev-info muted">
             v{APP_VERSION} · {view} · {import.meta.env.MODE}
           </p>
