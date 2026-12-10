@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, type ReactNode } from 'react';
+import { act, seek } from '../lib/analytics';
 import { useThumb } from '../lib/hooks';
 import type { VisibleGroup } from '../lib/store';
 import type { Status } from '../lib/types';
@@ -26,7 +27,7 @@ interface Props {
  */
 export function Navigator({ groups, focusedId, frameFraction, labels, statusOf, onSeek, onStep, aside }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x0: number; moved: boolean } | null>(null);
+  const drag = useRef<{ x0: number; moved: boolean; at?: string } | null>(null);
   const wheelAcc = useRef(0);
   const onStepRef = useRef(onStep);
   useEffect(() => {
@@ -65,6 +66,7 @@ export function Navigator({ groups, focusedId, frameFraction, labels, statusOf, 
       if (Math.abs(wheelAcc.current) >= STEP) {
         const dir = wheelAcc.current > 0 ? 1 : -1;
         wheelAcc.current = 0;
+        seek('navigator-wheel', 1, 'run');
         onStepRef.current(dir);
       }
     };
@@ -108,7 +110,11 @@ export function Navigator({ groups, focusedId, frameFraction, labels, statusOf, 
           }
           autoScroll(e.clientX);
           const h = hit(e.clientX);
-          if (h) onSeek(h.id, h.fraction);
+          if (!h) return;
+          // One gesture per press; a "frame" each time the bar under the pointer changes.
+          if (h.id !== d.at) seek('navigator-drag', 1, d);
+          d.at = h.id;
+          onSeek(h.id, h.fraction);
         }}
         onPointerUp={(e) => {
           const d = drag.current;
@@ -117,7 +123,11 @@ export function Navigator({ groups, focusedId, frameFraction, labels, statusOf, 
           if (d && !d.moved) {
             // Plain click: open that burst where you left it.
             const h = hit(e.clientX);
-            if (h) onSeek(h.id, null);
+            if (h) {
+              act('navigator_jump', 'navigator');
+              seek('navigator-click', 1);
+              onSeek(h.id, null);
+            }
           }
         }}
         onPointerCancel={(e) => {

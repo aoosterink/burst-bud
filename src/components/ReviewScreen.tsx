@@ -18,7 +18,7 @@ import { seekVideoBy, seekVideoTo, toggleVideo, toggleVideoMute } from '../lib/v
 import { turn } from '../lib/rotate';
 import { RotateButton } from './RotateButton';
 import { getSettings, useSettings } from '../lib/settings';
-import { shootOpened } from '../lib/analytics';
+import { act, report, seek, shootOpened, type Place } from '../lib/analytics';
 
 type View = 'timeline' | 'overview';
 const VIEW_KEY = 'burst:view';
@@ -107,6 +107,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
   const toggleKeep = useCallback(() => {
     if (!current) return;
     const kept = statusOf(current.id) === 'keep';
+    act(kept ? 'unkeep' : 'keep', 'stage');
     dispatch({ type: 'setStatus', ids: [current.id], to: kept ? 'review' : 'keep', label: kept ? 'unkeep' : 'keep' });
   }, [current, statusOf, dispatch]);
 
@@ -118,6 +119,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
     (quarterTurns: 1 | -1, onlyThis: boolean) => {
       if (!focused || !current) return;
       const single = onlyThis || focused.items.length < 2;
+      act(onlyThis && focused.items.length > 1 ? 'rotate_one' : quarterTurns > 0 ? 'rotate_cw' : 'rotate_ccw', 'stage');
       dispatch({
         type: 'rotate',
         ids: single ? [current.id] : focused.items,
@@ -175,6 +177,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
   /** Archive the not-kept items of one group (from the Overview). */
   const archiveGroup = useCallback(
     (groupId: string, ids: string[]) => {
+      act('archive_group', 'overview');
       const g = groups.find((x) => x.id === groupId);
       const name = g ? (g.undated ? 'No date' : g.kind === 'video' ? `Video ${labels.map.get(g.id)}` : `Burst ${labels.map.get(g.id)}`) : 'this burst';
       const keeper = g?.items.find((id) => statusOf(id) === 'keep');
@@ -191,7 +194,8 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
   );
 
   /** Undo, then bring back the burst and photo that were on screen when it happened. */
-  const undo = useCallback(() => {
+  const undo = useCallback((place: Place) => {
+    act('undo', place);
     const last = state.undo[state.undo.length - 1];
     dispatch({ type: 'undo' });
     const id = last?.focusItem;
@@ -224,20 +228,29 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
 
   /** A archives what's not kept; once nothing is left to archive, it brings the archived ones back. */
   const archiveOrRestore = useCallback(() => {
-    if (unkeptInFocused.length) archiveRestOfGroup();
-    else restore(archivedInFocused);
-  }, [unkeptInFocused, archivedInFocused, archiveRestOfGroup, restore]);
+    if (unkeptInFocused.length) {
+      if (!sweeping) act('archive_rest', 'stage');
+      archiveRestOfGroup();
+    } else if (archivedInFocused.length) {
+      act('restore_burst', 'stage');
+      restore(archivedInFocused);
+    }
+  }, [sweeping, unkeptInFocused, archivedInFocused, archiveRestOfGroup, restore]);
 
   // "Archive all except kept" touches the whole shoot, so it asks first.
   const [confirmArchiveAll, setConfirmArchiveAll] = useState(false);
   const [saving, setSaving] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  useShortcutsKey(shortcutsOpen, setShortcutsOpen);
   const keptItems = useMemo(() => shoot.items.filter((i) => statusOf(i.id) === 'keep'), [shoot, statusOf]);
   const saveSupported = canSavePicks();
 
   // Timeline / Overview ------------------------------------------------------
   const [view, setViewState] = useState<View>(readView);
+  useShortcutsKey(shortcutsOpen, setShortcutsOpen, view === 'overview' ? 'overview' : 'stage');
+  const openShortcuts = (place: Place) => {
+    act('shortcuts_open', place);
+    setShortcutsOpen(true);
+  };
   // Opened a photo from the Overview: Esc in the timeline goes back there.
   const [fromOverview, setFromOverview] = useState(false);
   const setView = useCallback((v: View) => {
@@ -251,6 +264,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
   }, []);
   const openInTimeline = useCallback(
     (groupId: string, itemId: string) => {
+      act('overview_open_tile', 'overview');
       dispatch({ type: 'focus', groupId });
       dispatch({ type: 'cursor', groupId, itemId });
       setView('timeline');
@@ -261,6 +275,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
   const toggleKeepId = useCallback(
     (id: string) => {
       const kept = statusOf(id) === 'keep';
+      act(kept ? 'unkeep' : 'keep', 'overview');
       dispatch({ type: 'setStatus', ids: [id], to: kept ? 'review' : 'keep', label: kept ? 'unkeep' : 'keep' });
     },
     [statusOf, dispatch],
@@ -268,7 +283,8 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
 
   // Focus mode (no top bar, no filmstrip) and browser fullscreen ------------
   const [focusMode, setFocusModeState] = useState(readFocus);
-  const setFocusMode = useCallback((on: boolean) => {
+  const setFocusMode = useCallback((on: boolean, place: Place) => {
+    act(on ? 'focus_mode_on' : 'focus_mode_off', place);
     setFocusModeState(on);
     try {
       localStorage.setItem(FOCUS_KEY, on ? '1' : '0');
@@ -283,16 +299,18 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
     return () => document.removeEventListener('fullscreenchange', on);
   }, []);
   const fullscreenSupported = typeof document.documentElement.requestFullscreen === 'function';
-  const toggleFullscreen = useCallback(() => {
+  const toggleFullscreen = useCallback((place: Place) => {
+    act(document.fullscreenElement ? 'fullscreen_off' : 'fullscreen_on', place);
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
       return;
     }
     // Chrome refuses when the tab isn't in front, inside some embedded browsers, or while a
     // debugging / automation extension controls the tab. Say so instead of doing nothing.
-    document.documentElement.requestFullscreen?.().catch(() =>
-      dispatch({ type: 'notice', text: 'The browser didn’t allow full screen here. Try ⌃⌘F (or the green window button), or a tab without automation extensions attached.' }),
-    );
+    document.documentElement.requestFullscreen?.().catch((e) => {
+      report(e, { message: 'Full screen was refused', fingerprint: 'fullscreen' });
+      dispatch({ type: 'notice', text: 'The browser didn’t allow full screen here. Try ⌃⌘F (or the green window button), or a tab without automation extensions attached.' });
+    });
   }, [dispatch]);
   const [zoomed, setZoomed] = useState(false);
 
@@ -302,9 +320,10 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
       const t = e.target as HTMLElement;
       if (t?.closest('input, textarea, video, dialog')) return;
       if (shortcutsOpen || e.key === '/') return; // the overlay handles its own keys
+      const here: Place = view === 'overview' ? 'overview' : 'stage';
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
-        undo();
+        undo(here);
         return;
       }
       // R turns the burst, ⇧R the other way, ⌥ only this photo. (By code: ⌥R types "®" on a Mac.)
@@ -316,20 +335,25 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'g' || e.key === 'G') {
+        act(view === 'overview' ? 'view_timeline' : 'view_overview', here);
         setView(view === 'overview' ? 'timeline' : 'overview');
         return;
       }
       if (e.key === 'f' || e.key === 'F') {
-        if (e.shiftKey) toggleFullscreen();
-        else setFocusMode(!focusMode);
+        if (e.shiftKey) toggleFullscreen(here);
+        else setFocusMode(!focusMode, here);
         return;
       }
       if (view === 'overview') {
-        if (e.key === 'Escape') setView('timeline');
+        if (e.key === 'Escape') {
+          act('back_esc', 'overview');
+          setView('timeline');
+        }
         return; // the timeline's keys don't apply to the grid
       }
       if (e.key === 'Escape' && zoomed) return; // the stage leaves zoom first
       if (e.key === 'Escape' && fromOverview) {
+        act('back_esc', 'stage');
         setView('overview');
         return;
       }
@@ -339,25 +363,33 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
         const handled = (() => {
           switch (e.key) {
             case 'ArrowRight':
+              act('video_seek_key', 'stage');
               seekVideoBy(e.shiftKey ? 1 : 5);
               return true;
             case 'ArrowLeft':
+              act('video_seek_key', 'stage');
               seekVideoBy(e.shiftKey ? -1 : -5);
               return true;
             case 'Home':
+              act('video_seek_key', 'stage');
               seekVideoTo(0);
               return true;
             case 'End':
+              act('video_seek_key', 'stage');
               seekVideoTo(1);
               return true;
             case 'p':
-            case 'P':
-              toggleVideo();
+            case 'P': {
+              const did = toggleVideo();
+              if (did) act(`video_${did}`, 'stage');
               return true;
+            }
             case 'm':
-            case 'M':
-              toggleVideoMute();
+            case 'M': {
+              const did = toggleVideoMute();
+              if (did) act(`video_${did}`, 'stage');
               return true;
+            }
           }
           return false;
         })();
@@ -368,23 +400,31 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
       }
       const n = focused.visible.length;
       const stepN = e.shiftKey ? 5 : 1;
+      /** Arrow / Home / End: one Action, and the frames it moved as a keys seek. */
+      const stepTo = (i: number, action: 'frame_step' | 'frame_home_end') => {
+        act(action, 'stage');
+        seek('keys', Math.abs(i - frameIndex));
+        setFrame(i);
+      };
       switch (e.key) {
         case 'ArrowRight':
           e.preventDefault();
-          setFrame(Math.min(n - 1, frameIndex + stepN));
+          stepTo(Math.min(n - 1, frameIndex + stepN), 'frame_step');
           break;
         case 'ArrowLeft':
           e.preventDefault();
-          setFrame(Math.max(0, frameIndex - stepN));
+          stepTo(Math.max(0, frameIndex - stepN), 'frame_step');
           break;
         case 'ArrowDown':
         case ']':
           e.preventDefault();
+          act('burst_next', 'stage');
           moveGroup(1);
           break;
         case 'ArrowUp':
         case '[':
           e.preventDefault();
+          act('burst_prev', 'stage');
           moveGroup(-1);
           break;
         case ' ':
@@ -401,10 +441,10 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
           else archiveOrRestore();
           break;
         case 'Home':
-          setFrame(0);
+          stepTo(0, 'frame_home_end');
           break;
         case 'End':
-          setFrame(n - 1);
+          stepTo(n - 1, 'frame_home_end');
           break;
       }
     }
@@ -433,7 +473,10 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
   // Toast auto-dismiss
   useEffect(() => {
     if (!state.toast) return;
-    const t = setTimeout(() => dispatch({ type: 'dismissToast' }), 8000);
+    const t = setTimeout(() => {
+      act('toast_dismiss', 'auto', 'none');
+      dispatch({ type: 'dismissToast' });
+    }, 8000);
     return () => clearTimeout(t);
   }, [state.toast, dispatch]);
 
@@ -444,16 +487,16 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
     <div className={`review${focusMode ? ' focus' : ''}`}>
       {focusMode && (
         <div className="focus-bar" role="toolbar" aria-label="Focus mode">
-          <ThemeToggle />
-          <SettingsMenu />
-          <button className="icon-btn" onClick={() => setShortcutsOpen(true)} title="Keyboard shortcuts (/)" aria-label="Keyboard shortcuts">
+          <ThemeToggle place="focusbar" />
+          <SettingsMenu place="focusbar" />
+          <button className="icon-btn" onClick={() => openShortcuts('focusbar')} title="Keyboard shortcuts (/)" aria-label="Keyboard shortcuts">
             <ShortcutsIcon />
           </button>
-          <button className="icon-btn" onClick={() => setFocusMode(false)} title="Show the top bar and filmstrip (F)" aria-label="Leave focus mode" aria-pressed>
+          <button className="icon-btn" onClick={() => setFocusMode(false, 'focusbar')} title="Show the top bar and filmstrip (F)" aria-label="Leave focus mode" aria-pressed>
             <FocusIcon on />
           </button>
           {fullscreenSupported && (
-            <button className="icon-btn" onClick={toggleFullscreen} title={fullscreen ? 'Leave full screen (⇧F)' : 'Full screen (⇧F)'} aria-label={fullscreen ? 'Leave full screen' : 'Full screen'} aria-pressed={fullscreen}>
+            <button className="icon-btn" onClick={() => toggleFullscreen('focusbar')} title={fullscreen ? 'Leave full screen (⇧F)' : 'Full screen (⇧F)'} aria-label={fullscreen ? 'Leave full screen' : 'Full screen'} aria-pressed={fullscreen}>
               <FullscreenIcon on={fullscreen} />
             </button>
           )}
@@ -465,7 +508,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
         {/* Spacer. The shoot name lives on the Overview page; the header cut it off on laptops. */}
         <div className="shoot" />
         <div className="view-switch" role="tablist" aria-label="View">
-          <button role="tab" aria-selected={view === 'timeline'} onClick={() => setView('timeline')} title="Timeline (G)">
+          <button role="tab" aria-selected={view === 'timeline'} onClick={() => (act('view_timeline', 'topbar'), setView('timeline'))} title="Timeline (G)">
             <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true" fill="currentColor">
               <rect x="0" y="4" width="2" height="6" rx="0.6" opacity="0.6" />
               <rect x="3" y="2" width="2.5" height="10" rx="0.7" opacity="0.8" />
@@ -475,7 +518,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
             </svg>
             <span className="vs-label">Timeline</span>
           </button>
-          <button role="tab" aria-selected={view === 'overview'} onClick={() => setView('overview')} title="Overview (G)">
+          <button role="tab" aria-selected={view === 'overview'} onClick={() => (act('view_overview', 'topbar'), setView('overview'))} title="Overview (G)">
             <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" fill="currentColor">
               <rect x="0" y="0" width="4" height="4" rx="0.8" />
               <rect x="5" y="0" width="4" height="4" rx="0.8" />
@@ -494,16 +537,22 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
           role="switch"
           aria-checked={keptOnly}
           title="Hide photos you haven't kept, to look over your picks"
-          onClick={() => dispatch({ type: 'filter', filter: keptOnly ? 'active' : 'kept' })}
+          onClick={() => {
+            act('kept_only_filter', 'topbar');
+            dispatch({ type: 'filter', filter: keptOnly ? 'active' : 'kept' });
+          }}
         >
           <span className="switch-track" aria-hidden><span className="switch-thumb" /></span>
           Kept only <span className="count">{counts.keep}</span>
         </button>
-        <GapControl className="labelled" label="Gap between groups" icon valueMs={state.gapMs} onChange={(gapMs) => dispatch({ type: 'gap', gapMs })} />
+        <GapControl place="topbar" className="labelled" label="Gap between groups" icon valueMs={state.gapMs} onChange={(gapMs) => dispatch({ type: 'gap', gapMs })} />
         <div className="appbar-actions">
           <button
             className="btn"
-            onClick={() => setConfirmArchiveAll(true)}
+            onClick={() => {
+              act('archive_all_open', 'topbar');
+              setConfirmArchiveAll(true);
+            }}
             disabled={!allUnkeptPhotos.length}
             aria-label={`Archive all ${unkeptWhat} except kept`}
             title="Archives every photo and video that isn't kept. Undo with ⌘Z."
@@ -513,7 +562,10 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
           </button>
           <button
             className="btn save"
-            onClick={() => setSaving(true)}
+            onClick={() => {
+              act('save_open', 'topbar');
+              setSaving(true);
+            }}
             disabled={!keptItems.length}
             title={!keptItems.length ? 'Keep some photos first' : saveSupported ? 'Copy your kept photos into a folder' : 'Download your kept photos as a ZIP'}
           >
@@ -525,7 +577,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
             Save selection
             {keptItems.length > 0 && <span className="badge">{keptItems.length}</span>}
           </button>
-          <button className="btn subtle" onClick={onImport} title="Close this shoot and go back to the import screen">
+          <button className="btn subtle" onClick={() => (act('exit_open', 'topbar'), onImport())} title="Close this shoot and go back to the import screen">
             <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
               <path d="M6.5 2.5h-3a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3" />
               <path d="M10.5 11 13.5 8l-3-3" />
@@ -534,16 +586,16 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
             <span className="exit-label">Exit</span>
           </button>
           <div className="icon-group">
-            <ThemeToggle />
-            <SettingsMenu />
-            <button className="icon-btn" onClick={() => setShortcutsOpen(true)} title="Keyboard shortcuts (tap / to open, hold / to peek)" aria-label="Keyboard shortcuts">
+            <ThemeToggle place="topbar" />
+            <SettingsMenu place="topbar" />
+            <button className="icon-btn" onClick={() => openShortcuts('topbar')} title="Keyboard shortcuts (tap / to open, hold / to peek)" aria-label="Keyboard shortcuts">
               <ShortcutsIcon />
             </button>
-            <button className="icon-btn" onClick={() => setFocusMode(true)} title="Focus mode: hide the top bar and filmstrip (F)" aria-label="Focus mode">
+            <button className="icon-btn" onClick={() => setFocusMode(true, 'topbar')} title="Focus mode: hide the top bar and filmstrip (F)" aria-label="Focus mode">
               <FocusIcon />
             </button>
             {fullscreenSupported && (
-              <button className="icon-btn" onClick={toggleFullscreen} title={fullscreen ? 'Leave full screen (⇧F)' : 'Full screen (⇧F)'} aria-label={fullscreen ? 'Leave full screen' : 'Full screen'} aria-pressed={fullscreen}>
+              <button className="icon-btn" onClick={() => toggleFullscreen('topbar')} title={fullscreen ? 'Leave full screen (⇧F)' : 'Full screen (⇧F)'} aria-label={fullscreen ? 'Leave full screen' : 'Full screen'} aria-pressed={fullscreen}>
                 <FullscreenIcon on={fullscreen} />
               </button>
             )}
@@ -562,7 +614,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
           keptOnly={keptOnly}
           onOpen={openInTimeline}
           onToggleKeep={toggleKeepId}
-          onRestore={restore}
+          onRestore={(ids) => (act('unarchive_group', 'overview'), restore(ids))}
           onArchive={archiveGroup}
           title={shoot.rootName}
           summary={[
@@ -629,7 +681,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
               </button>
               )}
               {(archiveOne || unkeptInFocused.length > 0) && archivedInFocused.length > 0 && (
-                <button className="btn restore-mini" onClick={() => restore(archivedInFocused)} title={`Restore ${plural(archivedInFocused.length, 'archived photo')} (⌘Z undoes)`} aria-label={`Restore ${archivedInFocused.length} archived`}>
+                <button className="btn restore-mini" onClick={() => (act('restore_mini', 'stage'), restore(archivedInFocused))} title={`Restore ${plural(archivedInFocused.length, 'archived photo')} (⌘Z undoes)`} aria-label={`Restore ${archivedInFocused.length} archived`}>
                   <RestoreIcon />
                   {archivedInFocused.length}
                 </button>
@@ -681,10 +733,14 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
           confirmLabel={`Archive ${unkeptWhat}`}
           cancelLabel="Cancel"
           onConfirm={() => {
+            act('archive_all_confirmed', 'confirm-dialog');
             setConfirmArchiveAll(false);
             archiveAll();
           }}
-          onCancel={() => setConfirmArchiveAll(false)}
+          onCancel={() => {
+            act('archive_all_cancelled', 'confirm-dialog');
+            setConfirmArchiveAll(false);
+          }}
         />
       )}
 
@@ -692,7 +748,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
         <div className={`toast${toastShown.undoable ? '' : ' quiet'}${toastLeaving ? ' leaving' : ''}`} key={toastShown.id} role="status">
           <span>{toastShown.text}</span>
           {toastShown.undoable && !toastLeaving && (
-            <button className="toast-undo" onClick={undo}>
+            <button className="toast-undo" onClick={() => undo('toast')}>
               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M5.5 3 2.5 6l3 3" />
                 <path d="M2.5 6H10a3.5 3.5 0 0 1 0 7H6" />
@@ -700,7 +756,7 @@ export function ReviewScreen({ shoot, initialGapMs, folderHandle, onImport }: Pr
               Undo <kbd>⌘Z</kbd>
             </button>
           )}
-          <button className="ghost" aria-label="Dismiss" onClick={() => dispatch({ type: 'dismissToast' })}>×</button>
+          <button className="ghost" aria-label="Dismiss" onClick={() => (act('toast_dismiss', 'toast'), dispatch({ type: 'dismissToast' }))}>×</button>
         </div>
       )}
     </div>

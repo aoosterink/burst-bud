@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { MediaItem } from '../lib/types';
-import { firstPhotoShown } from '../lib/analytics';
+import { act, firstPhotoShown } from '../lib/analytics';
 import { setAspect } from '../lib/images';
 import { useElementSize, useRotation } from '../lib/hooks';
 import type { Rotation } from '../lib/rotate';
@@ -116,10 +116,16 @@ export function VideoPlayer({ item, onAspect }: { item: MediaItem; onAspect: (a:
       : { position: '', left: '', top: '', width: '', height: '', transform: '' });
   }, [el, cssRotation, size.width, size.height]);
 
-  const toggleMute = () => {
+  const toggleMute = (pill = false) => {
     if (!el) return;
+    act(pill ? 'video_unmute_pill' : el.muted ? 'video_unmute' : 'video_mute', 'stage');
     el.muted = !el.muted;
     setMutedPref(el.muted);
+  };
+  const playPause = () => {
+    const replay = ended;
+    const did = toggleVideo();
+    if (did) act(replay ? 'video_replay' : `video_${did}`, 'stage');
   };
 
   // Scrubbing ----------------------------------------------------------------
@@ -137,25 +143,25 @@ export function VideoPlayer({ item, onAspect }: { item: MediaItem; onAspect: (a:
 
   return (
     <div className={`video-player${playing ? ' playing' : ''}`}>
-      <div className="video-host" ref={host} onClick={toggleVideo} />
+      <div className="video-host" ref={host} onClick={playPause} />
       {/* Autoplay is off and it hasn't started yet: a big play button. */}
       {el && !autoplay && !playing && !ended && time === 0 && (
-        <button className="video-replay" onMouseDown={noFocus} onClick={toggleVideo} aria-label="Play (P)">
+        <button className="video-replay" onMouseDown={noFocus} onClick={playPause} aria-label="Play (P)">
           <PlayIcon large />
         </button>
       )}
       {ended && (
-        <button className="video-replay" onMouseDown={noFocus} onClick={toggleVideo} aria-label="Play again">
+        <button className="video-replay" onMouseDown={noFocus} onClick={playPause} aria-label="Play again">
           <ReplayIcon />
         </button>
       )}
       {soundBlocked && muted && (
-        <button className="pill video-unmute" onMouseDown={noFocus} onClick={toggleMute}>
+        <button className="pill video-unmute" onMouseDown={noFocus} onClick={() => toggleMute(true)}>
           <SoundIcon muted /> Tap to unmute
         </button>
       )}
       <div className="vbar" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-        <button className="vbar-btn" onMouseDown={noFocus} onClick={toggleVideo} aria-label={playing ? 'Pause (P)' : ended ? 'Play again (P)' : 'Play (P)'} title={playing ? 'Pause (P)' : 'Play (P)'}>
+        <button className="vbar-btn" onMouseDown={noFocus} onClick={playPause} aria-label={playing ? 'Pause (P)' : ended ? 'Play again (P)' : 'Play (P)'} title={playing ? 'Pause (P)' : 'Play (P)'}>
           {playing ? <PauseIcon /> : ended ? <ReplayIcon small /> : <PlayIcon />}
         </button>
         <span className="vbar-time">{clock(time)}</span>
@@ -170,6 +176,7 @@ export function VideoPlayer({ item, onAspect }: { item: MediaItem; onAspect: (a:
           aria-valuetext={`${clock(time)} of ${clock(duration)}`}
           onPointerDown={(e) => {
             if (e.button !== 0 || !el) return;
+            act('video_seek_drag', 'stage', 'drag');
             e.currentTarget.setPointerCapture(e.pointerId);
             scrub.current = { wasPlaying: !el.paused };
             el.pause();
@@ -186,7 +193,7 @@ export function VideoPlayer({ item, onAspect }: { item: MediaItem; onAspect: (a:
           <span className="vbar-knob" style={{ left: `${fraction * 100}%` }} />
         </div>
         <span className="vbar-time">{clock(duration)}</span>
-        <button className="vbar-btn" onMouseDown={noFocus} onClick={toggleMute} aria-label={muted ? 'Unmute (M)' : 'Mute (M)'} title={muted ? 'Unmute (M)' : 'Mute (M)'}>
+        <button className="vbar-btn" onMouseDown={noFocus} onClick={() => toggleMute()} aria-label={muted ? 'Unmute (M)' : 'Mute (M)'} title={muted ? 'Unmute (M)' : 'Mute (M)'}>
           <SoundIcon muted={muted} />
         </button>
       </div>

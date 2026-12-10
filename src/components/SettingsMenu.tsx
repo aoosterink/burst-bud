@@ -2,15 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { setSetting, useSettings, type Settings } from '../lib/settings';
 import { APP_VERSION } from '../changelog';
 import { openChangelog } from './WhatsNew';
+import { act, type Place } from '../lib/analytics';
 
-const ROWS: Array<{ key: keyof Settings; label: string; hint: string; section?: string }> = [
-  { key: 'autoplay', section: 'Videos', label: 'Play videos automatically', hint: 'As soon as you get to one. Off: press P or click to play' },
-  { key: 'sound', label: 'Start videos with sound', hint: 'M mutes and unmutes, and changes this too' },
-  { key: 'rotateOne', section: 'Rotate', label: 'Rotate only the photo you’re on', hint: 'R turns just this one; ⌥R turns the whole burst. Off: the other way round' },
+const ROWS: Array<{ key: keyof Settings; label: string; hint: string; section?: string; action?: string }> = [
+  { key: 'autoplay', section: 'Videos', label: 'Play videos automatically', hint: 'As soon as you get to one. Off: press P or click to play', action: 'setting_autoplay' },
+  { key: 'sound', label: 'Start videos with sound', hint: 'M mutes and unmutes, and changes this too', action: 'setting_sound' },
+  { key: 'rotateOne', section: 'Rotate', label: 'Rotate only the photo you’re on', hint: 'R turns just this one; ⌥R turns the whole burst. Off: the other way round', action: 'setting_rotate_one' },
 ];
 
 /** Gear button with the viewer's settings (kept in this browser). */
-export function SettingsMenu() {
+export function SettingsMenu({ place }: { place: Place }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
 
@@ -32,7 +33,10 @@ export function SettingsMenu() {
 
   return (
     <div className="settings" ref={wrap}>
-      <button className="icon-btn" onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open} aria-pressed={open} title="Settings" aria-label="Settings">
+      <button className="icon-btn" onClick={() => {
+          if (!open) act('settings_open', place);
+          setOpen(!open);
+        }} aria-haspopup="dialog" aria-expanded={open} aria-pressed={open} title="Settings" aria-label="Settings">
         <GearIcon />
       </button>
       {open && <SettingsPanel onWhatsNew={() => setOpen(false)} />}
@@ -56,7 +60,10 @@ export function SettingsPanel({ onWhatsNew }: { onWhatsNew?: () => void }) {
         <div className="settings-panel" role="dialog" aria-label="Settings">
           {ROWS.map((r) => [
             r.section && <span key={r.section} className="settings-title">{r.section}</span>,
-            <button key={r.key} className={`switch settings-row${settings[r.key] ? ' on' : ''}`} role="switch" aria-checked={settings[r.key]} onClick={() => setSetting(r.key, !settings[r.key])}>
+            <button key={r.key} className={`switch settings-row${settings[r.key] ? ' on' : ''}`} role="switch" aria-checked={settings[r.key]} onClick={() => {
+              if (r.action) act(r.action, 'settings');
+              setSetting(r.key, !settings[r.key]);
+            }}>
               <span className="switch-track" aria-hidden>
                 <span className="switch-thumb" />
               </span>
@@ -73,7 +80,7 @@ export function SettingsPanel({ onWhatsNew }: { onWhatsNew?: () => void }) {
               className="link"
               onClick={() => {
                 onWhatsNew?.();
-                openChangelog();
+                openChangelog('settings');
               }}
             >
               What’s new

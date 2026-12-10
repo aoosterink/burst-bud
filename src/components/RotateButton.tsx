@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSettings } from '../lib/settings';
+import { act } from '../lib/analytics';
 
 /**
  * ↻ turns the whole burst a quarter turn clockwise; ⌥-click turns only this photo (the
@@ -42,6 +43,7 @@ export function RotateButton({ what, single, onRotate }: { what: 'photo' | 'vide
   }, [open]);
 
   const pick = (q: 1 | -1, onlyThis: boolean) => {
+    act('rotate_menu_item', 'stage');
     setOpen(false);
     onRotate(q, onlyThis);
   };
@@ -68,7 +70,10 @@ export function RotateButton({ what, single, onRotate }: { what: 'photo' | 'vide
       >
         <RotateIcon />
       </button>
-      <button className="btn rotate-more" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label="More ways to rotate" title="More ways to rotate">
+      <button className="btn rotate-more" onClick={() => {
+          if (!open) act('rotate_menu_open', 'stage');
+          setOpen(!open);
+        }} aria-haspopup="menu" aria-expanded={open} aria-label="More ways to rotate" title="More ways to rotate">
         <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M2 6.5 5 3.5l3 3" />
         </svg>

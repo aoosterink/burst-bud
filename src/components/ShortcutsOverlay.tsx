@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import { act, preview } from '../lib/analytics';
 import './ShortcutsOverlay.css';
 import { RestoreIcon } from './RestoreIcon';
 import { VideoDemo } from './VideoDemo';
@@ -259,7 +260,12 @@ interface Props {
 }
 
 export function ShortcutsOverlay({ onClose }: Props) {
-  const [active, setActive] = useState<Shortcut>(ALL[0]);
+  const [active, setActiveShortcut] = useState<Shortcut>(ALL[0]);
+  /** Looked at (hover, focus or click): counted once per change of shortcut. */
+  const setActive = (s: Shortcut) => {
+    if (s.id !== active.id) preview(`sc:${s.id}`);
+    setActiveShortcut(s);
+  };
   const mini = useDemo(active);
   const panel = useRef<HTMLDivElement>(null);
 
@@ -268,7 +274,7 @@ export function ShortcutsOverlay({ onClose }: Props) {
   }, []);
 
   return (
-    <div className="sc-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="sc-backdrop" onMouseDown={(e) => e.target === e.currentTarget && (act('shortcuts_close', 'shortcuts'), onClose())}>
       <div className="sc-panel" role="dialog" aria-modal="true" aria-labelledby="sc-title" ref={panel} tabIndex={-1}>
         <header className="sc-head">
           <h2 id="sc-title">Shortcuts</h2>

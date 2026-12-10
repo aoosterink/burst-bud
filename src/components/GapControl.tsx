@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { GAP_MAX, stepGap } from '../lib/format';
+import { act, type Place } from '../lib/analytics';
 
 interface Props {
   valueMs: number;
@@ -8,6 +9,8 @@ interface Props {
   /** Show the "gap between two photo stacks" icon. */
   icon?: boolean;
   className?: string;
+  /** Where it sits, for the usage stats. */
+  place: Place;
 }
 
 /** Two photo stacks with a double arrow between them: the gap that splits groups. */
@@ -43,13 +46,19 @@ function parse(text: string, minutes: boolean): number | null {
 }
 
 /** "Gap between groups": type a value in seconds, or nudge it with − / +. */
-export function GapControl({ valueMs, onChange, label, icon, className = '' }: Props) {
+export function GapControl({ valueMs, onChange, label, icon, className = '', place }: Props) {
   const [text, setText] = useState(fmt(valueMs));
   useEffect(() => setText(fmt(valueMs)), [valueMs]);
 
+  const change = (action: 'gap_shorter' | 'gap_longer' | 'gap_typed' | 'gap_stepped', to: number) => {
+    act(action, place, undefined, { from_ms: valueMs, to_ms: to });
+    onChange(to);
+  };
+
   function commit() {
     const ms = parse(text, inMinutes(valueMs));
-    if (ms !== null) onChange(Math.round(Math.min(GAP_MAX, Math.max(10, ms))));
+    const to = ms === null ? null : Math.round(Math.min(GAP_MAX, Math.max(10, ms)));
+    if (to !== null && to !== valueMs) change('gap_typed', to);
     setText(fmt(valueMs));
   }
 
@@ -62,7 +71,7 @@ export function GapControl({ valueMs, onChange, label, icon, className = '' }: P
     >
       {icon && <GapIcon />}
       {label && <span className="stepper-label">{label}</span>}
-      <button type="button" onClick={() => onChange(stepGap(valueMs, -1))} aria-label="Shorter gap">−</button>
+      <button type="button" onClick={() => change('gap_shorter', stepGap(valueMs, -1))} aria-label="Shorter gap">−</button>
       <label className="gap-field">
         <input
           inputMode="decimal"
@@ -72,19 +81,20 @@ export function GapControl({ valueMs, onChange, label, icon, className = '' }: P
           onKeyDown={(e) => {
             if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
             if (e.key === 'Escape') {
+              if (text !== fmt(valueMs)) act('gap_reverted', place);
               setText(fmt(valueMs));
               (e.target as HTMLInputElement).blur();
             }
             if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
               e.preventDefault();
-              onChange(stepGap(valueMs, e.key === 'ArrowUp' ? 1 : -1));
+              change('gap_stepped', stepGap(valueMs, e.key === 'ArrowUp' ? 1 : -1));
             }
           }}
           aria-label={`Gap between groups in ${inMinutes(valueMs) ? 'minutes' : 'seconds'}`}
         />
         <span>{inMinutes(valueMs) ? 'min' : 's'}</span>
       </label>
-      <button type="button" onClick={() => onChange(stepGap(valueMs, 1))} aria-label="Longer gap">+</button>
+      <button type="button" onClick={() => change('gap_longer', stepGap(valueMs, 1))} aria-label="Longer gap">+</button>
     </div>
   );
 }

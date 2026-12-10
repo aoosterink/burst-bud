@@ -1,16 +1,20 @@
 import { useTheme, type ThemePref } from '../lib/theme';
+import { act, type Place } from '../lib/analytics';
 
 const LABEL: Record<ThemePref, string> = { system: 'System', light: 'Light', dark: 'Dark' };
 const NEXT: Record<ThemePref, ThemePref> = { system: 'light', light: 'dark', dark: 'system' };
 
 /** One button that cycles System → Light → Dark. */
-export function ThemeToggle({ className = 'icon-btn' }: { className?: string }) {
+export function ThemeToggle({ className = 'icon-btn', place }: { className?: string; place: Place }) {
   const { pref, theme, cycle } = useTheme();
   const now = pref === 'system' ? `System (${theme})` : LABEL[pref];
   return (
     <button
       className={className}
-      onClick={cycle}
+      onClick={() => {
+        act('theme_cycle', place);
+        cycle();
+      }}
       title={`Theme: ${now}. Click for ${LABEL[NEXT[pref]]}.`}
       aria-label={`Theme: ${now}. Switch to ${LABEL[NEXT[pref]]}`}
     >

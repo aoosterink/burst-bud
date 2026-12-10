@@ -99,15 +99,21 @@ export function seekVideoTo(fraction: number) {
   if (!active || !Number.isFinite(active.duration)) return;
   active.currentTime = Math.max(0, Math.min(1, fraction)) * active.duration;
 }
-export function toggleVideo() {
-  if (!active) return;
+/** Play or pause the focused video; says which it did. */
+export function toggleVideo(): 'play' | 'pause' | null {
+  if (!active) return null;
   if (active.paused || active.ended) {
     if (active.ended) active.currentTime = 0;
     active.play().catch(() => {});
-  } else active.pause();
+    return 'play';
+  }
+  active.pause();
+  return 'pause';
 }
-export function toggleVideoMute() {
-  if (!active) return;
+/** Mute or unmute the focused video; says which it did. */
+export function toggleVideoMute(): 'mute' | 'unmute' | null {
+  if (!active) return null;
   active.muted = !active.muted;
   setMutedPref(active.muted);
+  return active.muted ? 'mute' : 'unmute';
 }

@@ -17,7 +17,7 @@ import {
   type SavedSession,
 } from './lib/session';
 import type { Shoot } from './lib/store';
-import { importTiming, localCopyDone, report, shootClosed, shootOpening } from './lib/analytics';
+import { act, importTiming, localCopyDone, report, shootClosed, shootOpening } from './lib/analytics';
 
 type Phase = 'boot' | 'import' | 'review';
 
@@ -122,6 +122,8 @@ export default function App() {
   const askToLeave = useCallback(
     (via: 'back' | 'import') => {
       const safe = saveState.kind === 'saved';
+      // The Exit button counts its own exit_open; browser Back is counted here.
+      if (via === 'back') act('exit_open', 'stage', 'back');
       setConfirm({
         title: `Exit ${open?.shoot.rootName ?? 'this shoot'}?`,
         body: safe
@@ -131,10 +133,12 @@ export default function App() {
             : 'This browser could not save a copy of the files. You will have to import the folder again to continue (your labels are saved).',
         confirmLabel: 'Exit shoot',
         onConfirm: () => {
+          act('exit_confirmed', 'confirm-dialog');
           setConfirm(null);
           leave();
         },
         onCancel: () => {
+          act('exit_stayed', 'confirm-dialog');
           setConfirm(null);
           if (via === 'back') history.pushState({ burst: 'review' }, ''); // put the entry back
         },

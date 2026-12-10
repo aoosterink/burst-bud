@@ -6,7 +6,7 @@ import type { Rotation } from '../lib/rotate';
 import { buildZip, downloadBlob, releaseLastDownload, splitParts, zipSize } from '../lib/zipPicks';
 import { plural } from '../lib/format';
 import { SOURCE_URL } from '../lib/links';
-import { rememberNames, report, saveDialogClosed, saveDialogOpened, saveFinished, saveStarted } from '../lib/analytics';
+import { act, rememberNames, report, saveDialogClosed, saveDialogOpened, saveFinished, saveStarted } from '../lib/analytics';
 
 interface Props {
   shootName: string;
@@ -142,6 +142,9 @@ export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Pr
   }
 
   const busy = phase.kind === 'saving' || phase.kind === 'zipping';
+  const defaultName = `${shootName} picks`;
+  /** The folder name was changed by hand (counted when the field is left). */
+  const nameEdited = () => folderName !== defaultName && act('save_folder_name_edit', 'save-dialog');
 
   return (
     <dialog
@@ -149,7 +152,9 @@ export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Pr
       className="confirm save-dialog"
       onCancel={(e) => {
         e.preventDefault();
-        if (!busy) onClose();
+        if (busy) return;
+        act(phase.kind === 'setup' ? 'save_cancel' : 'save_done', 'save-dialog');
+        onClose();
       }}
       aria-labelledby="save-title"
     >
@@ -171,7 +176,7 @@ export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Pr
 
           {rawCount > 0 && (
             <label className="check">
-              <input type="checkbox" checked={includeRaw} onChange={(e) => setIncludeRaw(e.target.checked)} />
+              <input type="checkbox" checked={includeRaw} onChange={(e) => (act('save_include_raw', 'save-dialog'), setIncludeRaw(e.target.checked))} />
               <span className="box" aria-hidden />
               Include RAW files ({rawCount})
             </label>
@@ -180,7 +185,7 @@ export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Pr
           {zipMode ? (
             <>
               <label className="save-label" htmlFor="zip-folder">Folder inside the ZIP</label>
-              <input id="zip-folder" className="save-name zip" value={folderName} onChange={(e) => setFolderName(e.target.value)} spellCheck={false} />
+              <input id="zip-folder" className="save-name zip" value={folderName} onChange={(e) => setFolderName(e.target.value)} onBlur={nameEdited} spellCheck={false} />
               {parts.length > 1 && (
                 <p className="save-hint muted small">This selection is large, so it comes in parts of up to 1.8 GB. Unzip them all into the same place.</p>
               )}
@@ -188,12 +193,12 @@ export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Pr
           ) : (
             <>
               <label className="check">
-                <input type="checkbox" checked={newFolder} onChange={(e) => setNewFolder(e.target.checked)} />
+                <input type="checkbox" checked={newFolder} onChange={(e) => (act('save_new_folder', 'save-dialog'), setNewFolder(e.target.checked))} />
                 <span className="box" aria-hidden />
                 Create a new folder
               </label>
               {newFolder && (
-                <input className="save-name" value={folderName} onChange={(e) => setFolderName(e.target.value)} aria-label="New folder name" spellCheck={false} />
+                <input className="save-name" value={folderName} onChange={(e) => setFolderName(e.target.value)} onBlur={nameEdited} aria-label="New folder name" spellCheck={false} />
               )}
             </>
           )}
@@ -202,11 +207,11 @@ export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Pr
           {phase.folderBlocked && <FolderBlocked folder={cleanName(folderName) || 'your picks folder'} newFolder={newFolder} />}
 
           <div className="confirm-actions">
-            <button className="btn subtle" onClick={onClose}>
+            <button className="btn subtle" onClick={() => (act('save_cancel', 'save-dialog'), onClose())}>
               Cancel
             </button>
             {zipMode ? (
-              <button className="primary" onClick={() => downloadPart(0)} disabled={!plan.length || !ready} autoFocus>
+              <button className="primary" onClick={() => (act('save_download_part', 'save-dialog'), downloadPart(0))} disabled={!plan.length || !ready} autoFocus>
                 {parts.length > 1 ? `Download part 1 of ${parts.length}` : 'Download ZIP'}
               </button>
             ) : (
@@ -226,7 +231,7 @@ export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Pr
           </p>
           <ProgressBar value={phase.progress.bytesTotal ? phase.progress.bytesDone / phase.progress.bytesTotal : 1} />
           <div className="confirm-actions">
-            <button className="btn subtle" onClick={() => (stop.current = true)}>
+            <button className="btn subtle" onClick={() => (act('save_stop', 'save-dialog'), (stop.current = true))}>
               Stop
             </button>
           </div>
@@ -248,7 +253,7 @@ export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Pr
             </p>
           )}
           <div className="confirm-actions">
-            <button className="primary" onClick={onClose} autoFocus>
+            <button className="primary" onClick={() => (act('save_done', 'save-dialog'), onClose())} autoFocus>
               Done
             </button>
           </div>
@@ -276,14 +281,14 @@ export function SaveDialog({ shootName, kept, rotationOf, startIn, onClose }: Pr
           {phase.error && <p className="error">{phase.error}</p>}
           <div className="zip-parts">
             {parts.map((p, i) => (
-              <button key={i} className={phase.downloaded.includes(i) ? 'btn subtle' : 'primary'} onClick={() => downloadPart(i)}>
+              <button key={i} className={phase.downloaded.includes(i) ? 'btn subtle' : 'primary'} onClick={() => (act(phase.downloaded.includes(i) ? 'save_download_again' : 'save_download_part', 'save-dialog'), downloadPart(i))}>
                 {phase.downloaded.includes(i) ? '✓ ' : ''}
                 {parts.length > 1 ? `Part ${i + 1}` : 'Download again'} · {formatBytes(zipSize(p, zipFolder))}
               </button>
             ))}
           </div>
           <div className="confirm-actions">
-            <button className={phase.downloaded.length === parts.length ? 'primary' : 'btn subtle'} onClick={onClose}>
+            <button className={phase.downloaded.length === parts.length ? 'primary' : 'btn subtle'} onClick={() => (act('save_done', 'save-dialog'), onClose())}>
               Done
             </button>
           </div>
@@ -331,7 +336,7 @@ function FolderBlocked({ folder, newFolder }: { folder: string; newFolder: boole
       <p>
         Browsers block some places, like system folders. Pick a folder next to your shoot and choose <b>Edit files</b> when your browser asks.
       </p>
-      <a href={SOURCE_URL} target="_blank" rel="noreferrer">
+      <a href={SOURCE_URL} target="_blank" rel="noreferrer" onClick={() => act('source_link', 'save-dialog')}>
         Check the source code on GitHub ↗
       </a>
     </div>

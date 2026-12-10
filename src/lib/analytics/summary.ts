@@ -39,8 +39,8 @@ export class ActionSummary {
     if (!this.firstSeen.has(key)) this.firstSeen.set(key, Math.round(now));
     const rec = this.actions.get(key) ?? { count: 0, first_at_s: this.firstSeen.get(key)! };
     rec.count++;
-    if (extra?.from_ms !== undefined) rec.from_ms = extra.from_ms;
-    if (extra?.to_ms !== undefined) rec.to_ms = extra.to_ms;
+    if (extra?.from_ms !== undefined) rec.from_ms = round2(extra.from_ms);
+    if (extra?.to_ms !== undefined) rec.to_ms = round2(extra.to_ms);
     this.actions.set(key, rec);
   }
 

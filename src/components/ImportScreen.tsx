@@ -9,7 +9,7 @@ import {
   supportsDirectoryPicker,
   type ScanResult,
 } from '../lib/scan';
-import { report, shootOpening, shootScanned } from '../lib/analytics';
+import { act, report, shootOpening, shootScanned } from '../lib/analytics';
 import type { MediaItem } from '../lib/types';
 import { ThemeToggle } from './ThemeToggle';
 import type { Shoot } from '../lib/store';
@@ -96,6 +96,7 @@ export function ImportScreen({ onOpen, resume }: Props) {
     const handlePromise = items.length === 1 && first?.getAsFileSystemHandle ? first.getAsFileSystemHandle() : null;
     const entries = items.map((i) => i.webkitGetAsEntry()).filter((x): x is FileSystemEntry => !!x);
     const looseFiles = Array.from(e.dataTransfer.files);
+    act('choose_folder', 'import', 'drop');
     try {
       setProgress('Scanning folder…');
       // Chromium: a real directory handle, so the shoot can be resumed later like a picked folder.
@@ -176,6 +177,7 @@ export function ImportScreen({ onOpen, resume }: Props) {
 
   function open() {
     if (!loaded || !included.length) return;
+    act('open_timeline', 'import');
     onOpen(
       {
         rootName: loaded.scan.rootName,
@@ -196,8 +198,8 @@ export function ImportScreen({ onOpen, resume }: Props) {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <ThemeToggle className="icon-btn import-theme" />
-      <button className="import-version" onClick={openChangelog} title="What’s new">
+      <ThemeToggle className="icon-btn import-theme" place="import" />
+      <button className="import-version" onClick={() => openChangelog('import')} title="What’s new">
         v{APP_VERSION}
       </button>
       <div className="drop-veil" aria-hidden>
@@ -218,7 +220,7 @@ export function ImportScreen({ onOpen, resume }: Props) {
                   {resume.busy ?? `Opened ${shortDate(resume.session.savedAt)} · your labels are saved`}
                 </span>
               </div>
-              <button className="primary" onClick={resume.onResume} disabled={!!resume.busy}>
+              <button className="primary" onClick={() => (act('resume', 'import'), resume.onResume())} disabled={!!resume.busy}>
                 Resume →
               </button>
             </div>
@@ -234,11 +236,11 @@ export function ImportScreen({ onOpen, resume }: Props) {
                 <span className="muted">
                   {plural(photoCount, 'photo')} · {plural(videoCount, 'video')} · {plural(subfolderCount(loaded.items), 'subfolder')}
                 </span>
-                <button className="link" onClick={pickFolder}>Change folder</button>
+                <button className="link" onClick={() => (act('change_folder', 'import'), pickFolder())}>Change folder</button>
               </div>
             </div>
           ) : (
-            <button className="dropzone" onClick={pickFolder} disabled={!!progress}>
+            <button className="dropzone" onClick={() => (act('choose_folder', 'import'), pickFolder())} disabled={!!progress}>
               <span className="dz-title">
                 {!progress && (
                   <svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
@@ -254,7 +256,7 @@ export function ImportScreen({ onOpen, resume }: Props) {
           {error && <p className="error">{error}</p>}
 
           <label className="check">
-            <input type="checkbox" checked={includeSub} onChange={(e) => setIncludeSub(e.target.checked)} />
+            <input type="checkbox" checked={includeSub} onChange={(e) => (act('include_subfolders', 'import'), setIncludeSub(e.target.checked))} />
             <span className="box" aria-hidden />
             Include all subfolders
           </label>
@@ -264,7 +266,7 @@ export function ImportScreen({ onOpen, resume }: Props) {
           <h3 className="h-sub with-icon"><GapIcon /> Gap between groups</h3>
           <div className="gap-row">
             <p className="muted">Start a new group when the time between two photos is longer than:</p>
-            <GapControl valueMs={gapMs} onChange={setGapMs} />
+            <GapControl place="import" valueMs={gapMs} onChange={setGapMs} />
           </div>
           {loaded && <p className="accent small">{plural(burstCount, 'burst')} detected</p>}
           <p className="muted small">

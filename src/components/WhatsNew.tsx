@@ -3,6 +3,7 @@ import { APP_VERSION, CHANGELOG, releasesSince, type Change, type Release } from
 import { MiniStage, SHORTCUT_DEMOS, press, useDemo, type Demo } from './ShortcutsOverlay';
 import { SettingsScene, VersionScene } from './ChangelogScenes';
 import { VideoDemo } from './VideoDemo';
+import { act, preview, type Place } from '../lib/analytics';
 
 const SEEN_KEY = 'burst:seen-version';
 /** The last version before the changelog existed: people who used the app then have other burst: keys. */
@@ -40,7 +41,10 @@ const markSeen = () => {
 /** Open the full changelog (from the settings panel or the version on the home screen). A window
  *  event rather than a module variable, so it still reaches the dialog after a hot reload. */
 const OPEN_EVENT = 'burst:open-changelog';
-export const openChangelog = () => window.dispatchEvent(new Event(OPEN_EVENT));
+export const openChangelog = (place: Place) => {
+  act('whats_new_open', place);
+  window.dispatchEvent(new Event(OPEN_EVENT));
+};
 
 /** A changelog preview: a looping demo in the miniature timeline, or a scene built from the real UI. */
 type Preview = { demo: Demo } | { scene: () => React.ReactElement };
@@ -106,6 +110,14 @@ export function WhatsNew() {
     return r.length ? { releases: r, all: false } : null;
   });
 
+  // Opened by itself after an update.
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (!shown || shown.all || autoOpened.current) return;
+    autoOpened.current = true;
+    act('whats_new_open', 'auto', 'none');
+  }, [shown]);
+
   useEffect(() => {
     const open = () => setShown({ releases: CHANGELOG, all: true });
     window.addEventListener(OPEN_EVENT, open);
@@ -114,6 +126,7 @@ export function WhatsNew() {
 
   if (!shown) return null;
   const close = () => {
+    act('whats_new_close', 'whatsnew');
     markSeen();
     setShown(null);
   };
@@ -123,7 +136,12 @@ export function WhatsNew() {
 function WhatsNewDialog({ releases, all, onClose }: { releases: Release[]; all: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const first = releases.flatMap((r) => r.changes.map((c, i) => toItem(r, c, i))).find(Boolean) ?? null;
-  const [active, setActive] = useState<Item | null>(first);
+  const [active, setActiveItem] = useState<Item | null>(first);
+  /** Looked at (hover, focus or click): counted once per change of item. */
+  const setActive = (item: Item) => {
+    if (item.key !== active?.key) preview(`wn:${item.key}`);
+    setActiveItem(item);
+  };
 
   useEffect(() => {
     const d = ref.current!;

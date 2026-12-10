@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { firstPhotoShown } from '../lib/analytics';
+import { act, actRun, firstPhotoShown, seek } from '../lib/analytics';
 import { aspectOf, loadFull, loadPreview, loadThumb, naturalSizeOf, peekFull, peekPreview, prefetchAround, setPreviewWidth } from '../lib/images';
 import { useElementSize, useRotation, useThumb } from '../lib/hooks';
 import { retainVideos } from '../lib/video';
@@ -155,8 +155,9 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
   });
 
   /** Z / double-click: fit ↔ 1:1 around a point (the frame's centre when none is given). */
-  const toggleZoom = (px = photoW / 2, py = photoH / 2) => {
+  const toggleZoom = (px = photoW / 2, py = photoH / 2, input?: string) => {
     if (!zoomable) return;
+    act(zoom ? 'zoom_fit' : 'zoom_toggle', 'stage', input);
     if (zoom) return setZoom(null);
     const item = current;
     const go = () => {
@@ -189,7 +190,10 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
       if (t?.closest('input, textarea, video, dialog')) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'z' || e.key === 'Z') toggleRef.current();
-      else if (e.key === 'Escape' && zoomRef.current.zoom) setZoom(null);
+      else if (e.key === 'Escape' && zoomRef.current.zoom) {
+        act('zoom_fit', 'stage');
+        setZoom(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -224,13 +228,14 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
   useEffect(() => () => retainVideos([]), []);
 
   // Hold + slide to seek ---------------------------------------------------
-  const drag = useRef<{ x0: number; c0: number; left: number; right: number } | null>(null);
+  const drag = useRef<{ x0: number; c0: number; left: number; right: number; gesture: object } | null>(null);
   const pan = useRef<{ x0: number; y0: number; v: Zoom } | null>(null);
   const [panning, setPanning] = useState(false);
 
   function pointerDown(e: React.PointerEvent) {
     if (e.button !== 0 || !zoomable) return;
     if (zoom) {
+      act('zoom_pan', 'stage', 'drag');
       pan.current = { x0: e.clientX, y0: e.clientY, v: zoom };
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       setPanning(true);
@@ -259,7 +264,7 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
   function seekStart(e: React.PointerEvent) {
     if (n < 2 || e.button !== 0) return;
     const rect = ref.current!.getBoundingClientRect();
-    drag.current = { x0: e.clientX, c0: frameIndex, left: rect.left + 12, right: rect.right - 12 };
+    drag.current = { x0: e.clientX, c0: frameIndex, left: rect.left + 12, right: rect.right - 12, gesture: {} };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     setHolding(true);
     onHoldChange(true);
@@ -273,7 +278,10 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
     if (dx >= 0) idx = d.c0 + (dx / Math.max(1, d.right - d.x0)) * (n - 1 - d.c0);
     else idx = d.c0 + (dx / Math.max(1, d.x0 - d.left)) * d.c0;
     idx = Math.max(0, Math.min(n - 1, Math.round(idx)));
-    if (idx !== frameIndex) onFrame(idx);
+    if (idx !== frameIndex) {
+      seek('hold-slide', Math.abs(idx - frameIndex), d.gesture);
+      onFrame(idx);
+    }
   }
   function seekEnd() {
     if (!drag.current) return;
@@ -301,11 +309,15 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
         const r = crest.getBoundingClientRect();
         const from = zr.zoom;
         const z = (from?.z ?? 1) * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002));
+        // A trackpad pinch arrives as a wheel event with Ctrl held; ⌘-scroll is the mouse way.
+        if (e.metaKey) actRun('zoom_wheel', 'stage', 'wheel');
+        else actRun('zoom_pinch', 'stage', 'pinch');
         setZoom(zr.zoomAround(from, z, e.clientX - r.left, e.clientY - r.top));
         return;
       }
       // Zoomed in: scrolling pans the photo.
       if (zr.zoom) {
+        actRun('zoom_pan', 'stage', 'wheel');
         const v = zr.zoom;
         setZoom(zr.clampView({ z: v.z, x: v.x + e.deltaX / (zr.photoW * v.z), y: v.y + e.deltaY / (zr.photoH * v.z) }));
         return;
@@ -317,7 +329,9 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
       const steps = Math.trunc(wheelAcc.current / stepPx);
       if (steps) {
         wheelAcc.current -= steps * stepPx;
-        onFrame(Math.max(0, Math.min(n - 1, frameIndex + steps)));
+        const to = Math.max(0, Math.min(n - 1, frameIndex + steps));
+        seek('wheel', Math.abs(to - frameIndex), 'run');
+        onFrame(to);
       }
     };
     el.addEventListener('wheel', onWheel, { passive: false });
@@ -334,10 +348,10 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
           <div className="layer nb-layer" key={`nb:${focused.id}:${viewKey}`}>
 
           {prev && (
-            <Neighbour group={prev} label={burstLabel(prev)} statusOf={statusOf} x={leftX} w={neighbourW} midY={midY} h={neighbourH} onClick={() => onFocus(prev.id)} side="left" />
+            <Neighbour group={prev} label={burstLabel(prev)} statusOf={statusOf} x={leftX} w={neighbourW} midY={midY} h={neighbourH} onClick={() => (act('burst_prev', 'stage'), onFocus(prev.id))} side="left" />
           )}
           {next && (
-            <Neighbour group={next} label={burstLabel(next)} statusOf={statusOf} x={rightX} w={neighbourW} midY={midY} h={neighbourH} onClick={() => onFocus(next.id)} side="right" />
+            <Neighbour group={next} label={burstLabel(next)} statusOf={statusOf} x={rightX} w={neighbourW} midY={midY} h={neighbourH} onClick={() => (act('burst_next', 'stage'), onFocus(next.id))} side="right" />
           )}
 
           {/* How far apart this burst and its neighbours are, on the line between them. */}
@@ -363,11 +377,11 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
               const r = frames[frameIndex + k];
               if (l)
                 out.push(
-                  <Sliver key={`l${k}`} item={l} status={statusOf(l.id)} style={{ left: cx - photoW / 2 - k * step, top: midY - h / 2, width: step + 1, height: h, zIndex: 20 - k }} onClick={() => onFrame(frameIndex - k)} />,
+                  <Sliver key={`l${k}`} item={l} status={statusOf(l.id)} style={{ left: cx - photoW / 2 - k * step, top: midY - h / 2, width: step + 1, height: h, zIndex: 20 - k }} onClick={() => (seek('sliver', k), onFrame(frameIndex - k))} />,
                 );
               if (r)
                 out.push(
-                  <Sliver key={`r${k}`} item={r} status={statusOf(r.id)} style={{ left: cx + photoW / 2 + (k - 1) * step - 1, top: midY - h / 2, width: step + 1, height: h, zIndex: 20 - k }} onClick={() => onFrame(frameIndex + k)} />,
+                  <Sliver key={`r${k}`} item={r} status={statusOf(r.id)} style={{ left: cx + photoW / 2 + (k - 1) * step - 1, top: midY - h / 2, width: step + 1, height: h, zIndex: 20 - k }} onClick={() => (seek('sliver', k), onFrame(frameIndex + k))} />,
                 );
               return out;
             })}
@@ -405,7 +419,7 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
             onDoubleClick={(e) => {
               if (!zoomable || (e.target as HTMLElement).closest('.crest-actions')) return;
               const r = e.currentTarget.getBoundingClientRect();
-              toggleZoom(e.clientX - r.left, e.clientY - r.top);
+              toggleZoom(e.clientX - r.left, e.clientY - r.top, 'dblclick');
             }}
           >
             {focused.kind === 'video' ? (
@@ -427,7 +441,7 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
                 <button
                   className="pill pill-zoom"
                   onPointerDown={(e) => e.stopPropagation()}
-                  onClick={() => setZoom(null)}
+                  onClick={() => (act('zoom_fit', 'stage'), setZoom(null))}
                   title="Back to the whole photo (Z or Esc)"
                 >
                   {zoomBusy ? 'Zooming…' : natural ? `${Math.round((zoom!.z / (natural.w / (photoW * dpr))) * 100)}%` : `${zoom!.z.toFixed(1)}×`}
@@ -455,7 +469,7 @@ export function Stage({ groups, focused, frameIndex, burstLabel, statusOf, onFra
           </div>
 
           {n > 1 && (
-            <ScrubStrip frames={frames} index={frameIndex} statusOf={statusOf} width={Math.min(W - 48, Math.max(photoW + 160, 560))} left={cx} top={photoTop + photoH + 14} onFrame={onFrame} />
+            <ScrubStrip frames={frames} index={frameIndex} statusOf={statusOf} width={Math.min(W - 48, Math.max(photoW + 160, 560))} left={cx} top={photoTop + photoH + 14} onFrame={(i) => (seek('strip', Math.abs(i - frameIndex)), onFrame(i))} />
           )}
           </div>
         </>
@@ -475,6 +489,7 @@ function CopyName({ name, path, raw }: { name: string; path: string; raw: boolea
     } catch {
       return;
     }
+    act('copy_file_name', 'stage');
     setCopied(name);
     if (timer.current) clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setCopied(null), 1400);
