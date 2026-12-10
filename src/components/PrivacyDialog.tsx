@@ -96,13 +96,13 @@ function PrivacyDialog({ onClose }: { onClose: () => void }) {
           <a href="https://www.linkedin.com/in/alec-oosterink/" target="_blank" rel="noreferrer">
             Alec
           </a>
-          , and I build Burst Bud in my spare time. I'm responsible for these stats: <a href="mailto:support@rappoklappo.com">support@rappoklappo.com</a>. The legal
+          , and I build Burst Bud in my spare time. I'm responsible for these stats. The legal
           basis is legitimate interest: making the app better. No automated decisions, no profiling. PostHog and Vercel are US companies; data that crosses over is
           covered by the EU–US Data Privacy Framework.
         </p>
         <p>
           Nothing in the stats points back to you, so I can't look up, correct or delete "your" stats: there is no way to find them. The switch above is how you say no.
-          If you think I've got something wrong, email me, or complain to your personal favourite data protection authority.
+          If you think I've got something wrong, <a href="mailto:support@rappoklappo.com">email me</a>, or complain to your personal favourite data protection authority.
         </p>
       </div>
     </dialog>
