@@ -16,6 +16,11 @@ export interface MediaItem {
   time: number;
   /** True when time came from EXIF, false when it fell back to file modified time. */
   exifTime: boolean;
+  /** From EXIF, for the anonymous Shoot profile: camera make + model, lens model, size as shown. */
+  camera?: string;
+  lens?: string;
+  width?: number;
+  height?: number;
 }
 
 /** A run of photos shot close together, a single video, or the photos that have no date. */

@@ -6,18 +6,20 @@ import { useSyncExternalStore } from 'react';
  *  - sound: videos start with sound. M (mute) changes this too, so a mute is remembered.
  *  - archiveOne (developer option): A archives only the photo you're on, ⇧A the rest of the burst
  *  - rotateOne: R turns only the photo you're on, and ⌥R the whole burst (instead of the other way round)
+ *  - shareStats: send anonymous usage stats and error reports (see src/lib/analytics)
  */
 export interface Settings {
   autoplay: boolean;
   sound: boolean;
   rotateOne: boolean;
   archiveOne: boolean;
+  shareStats: boolean;
 }
 
 const KEY = 'burst:settings';
 /** Before settings existed, the mute choice was stored on its own. */
 const OLD_MUTED_KEY = 'burst:muted';
-const DEFAULTS: Settings = { autoplay: true, sound: true, rotateOne: false, archiveOne: false };
+const DEFAULTS: Settings = { autoplay: true, sound: true, rotateOne: false, archiveOne: false, shareStats: true };
 
 function read(): Settings {
   try {
@@ -28,6 +30,7 @@ function read(): Settings {
         sound: typeof saved.sound === 'boolean' ? saved.sound : DEFAULTS.sound,
         rotateOne: typeof saved.rotateOne === 'boolean' ? saved.rotateOne : DEFAULTS.rotateOne,
         archiveOne: typeof saved.archiveOne === 'boolean' ? saved.archiveOne : DEFAULTS.archiveOne,
+        shareStats: typeof saved.shareStats === 'boolean' ? saved.shareStats : DEFAULTS.shareStats,
       };
     }
     return { ...DEFAULTS, sound: localStorage.getItem(OLD_MUTED_KEY) !== '1' };
@@ -53,9 +56,9 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
   listeners.forEach((l) => l());
 }
 
-function subscribe(l: () => void) {
+export function subscribeSettings(l: () => void) {
   listeners.add(l);
   return () => void listeners.delete(l);
 }
 
-export const useSettings = () => useSyncExternalStore(subscribe, getSettings);
+export const useSettings = () => useSyncExternalStore(subscribeSettings, getSettings);
