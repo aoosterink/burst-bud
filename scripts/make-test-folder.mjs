@@ -3,6 +3,8 @@
 //
 // Each frame is a crop that pans across a source picture, so scrubbing a burst looks like motion.
 // Uses a drawn surf scene, or your own photo with SOURCE=path/to/photo.jpg.
+// CANARY=1 starts every folder and file name with CANARY_, for the analytics smoke test (e2e/):
+// no CANARY_ name may ever show up in what the app sends.
 import sharp from 'sharp';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync, utimesSync, existsSync, readdirSync } from 'node:fs';
@@ -22,6 +24,9 @@ const exifDate = (d) =>
   `${d.getFullYear()}:${pad(d.getMonth() + 1)}:${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 const at = (h, m, s, ms = 0) => new Date(2026, 10, 14, h, m, s, ms);
 const touch = (path, t) => utimesSync(path, t, t);
+const C = process.env.CANARY ? 'CANARY_' : '';
+/** A folder path with every segment canaried (in CANARY mode). */
+const dir = (folder) => folder.split('/').map((s) => C + s).join('/');
 
 // [folder, start, frames, fps, hue, options]
 const bursts = [
@@ -45,14 +50,14 @@ const bursts = [
 let n = 845;
 let photos = 0;
 for (const [folder, start, count, fps, hue, opt = {}] of bursts) {
-  mkdirSync(join(OUT, folder), { recursive: true });
+  mkdirSync(join(OUT, dir(folder)), { recursive: true });
   for (let i = 0; i < count; i++) {
     const t = new Date(start.getTime() + Math.round((i * 1000) / fps));
     const p = count > 1 ? i / (count - 1) : 0.5;
     const cw = Math.round(SW * 0.62), ch = Math.round(cw / 1.5);
     const left = Math.round((SW - cw) * p);
     const top = Math.round((SH - ch) * (0.5 - 0.35 * Math.sin(p * Math.PI)));
-    const base = `${opt.prefix ?? 'IMG_'}${pad(n++, 4)}`;
+    const base = `${C}${opt.prefix ?? 'IMG_'}${pad(n++, 4)}`;
     let img = sharp(HERO)
       .extract({ left, top, width: cw, height: ch })
       .resize(1800, 1200)
@@ -63,13 +68,13 @@ for (const [folder, start, count, fps, hue, opt = {}] of bursts) {
         IFD2: { DateTimeOriginal: exifDate(t), SubSecTimeOriginal: pad(t.getMilliseconds(), 3) },
       });
     }
-    const path = join(OUT, folder, `${base}.JPG`);
+    const path = join(OUT, dir(folder), `${base}.JPG`);
     await img.jpeg({ quality: 80 }).toFile(path);
     touch(path, t);
     photos++;
     if (opt.rawTwinAt === i) {
       // Stand-in RAW twin: should be attached to the JPG ("+RAW"), not shown as a second frame.
-      const raw = join(OUT, folder, `${base}.CR2`);
+      const raw = join(OUT, dir(folder), `${base}.CR2`);
       writeFileSync(raw, Buffer.alloc(1024));
       touch(raw, t);
     }
@@ -81,16 +86,16 @@ for (const [folder, name, t, src] of [
   ['Morning', 'MVI_0901.MP4', at(11, 15, 0), 'testsrc2=size=960x540:rate=25:duration=3'],
   ['Afternoon', 'MVI_0957.MOV', at(14, 10, 30), 'smptebars=size=960x540:rate=25:duration=2'],
 ]) {
-  const path = join(OUT, folder, name);
+  const path = join(OUT, dir(folder), C + name);
   execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', src, '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-y', path]);
   touch(path, t);
 }
 
 // Files the scan should skip.
 writeFileSync(join(OUT, '.DS_Store'), '');
-writeFileSync(join(OUT, 'Morning', '._IMG_0845.JPG'), 'AppleDouble junk');
-writeFileSync(join(OUT, 'Morning', 'IMG_0845.xmp'), '<x:xmpmeta/>');
-writeFileSync(join(OUT, 'Afternoon', 'notes.txt'), 'not media');
+writeFileSync(join(OUT, dir('Morning'), `._${C}IMG_0845.JPG`), 'AppleDouble junk');
+writeFileSync(join(OUT, dir('Morning'), `${C}IMG_0845.xmp`), '<x:xmpmeta/>');
+writeFileSync(join(OUT, dir('Afternoon'), `${C}notes.txt`), 'not media');
 
 writeFileSync(
   join(OUT, 'README.txt'),

@@ -16,10 +16,13 @@ function release() {
 }
 
 // PostHog EU, reached first-party through /a (vercel.json does the same in production).
+// ANALYTICS_PROXY_TARGET sends it all somewhere else instead: the smoke test's stand-in server.
+const standIn = process.env.ANALYTICS_PROXY_TARGET
 const posthogProxy = {
-  '/a/static': { target: 'https://eu-assets.i.posthog.com', changeOrigin: true, rewrite: (p: string) => p.replace(/^\/a/, '') },
-  '/a/array': { target: 'https://eu-assets.i.posthog.com', changeOrigin: true, rewrite: (p: string) => p.replace(/^\/a/, '') },
-  '/a': { target: 'https://eu.i.posthog.com', changeOrigin: true, rewrite: (p: string) => p.replace(/^\/a/, '') },
+  '/a/static/': { target: standIn ?? 'https://eu-assets.i.posthog.com', changeOrigin: true, rewrite: (p: string) => p.replace(/^\/a/, '') },
+  '/a/array/': { target: standIn ?? 'https://eu-assets.i.posthog.com', changeOrigin: true, rewrite: (p: string) => p.replace(/^\/a/, '') },
+  // With the slash: a bare '/a' would also catch '/assets/…'.
+  '/a/': { target: standIn ?? 'https://eu.i.posthog.com', changeOrigin: true, rewrite: (p: string) => p.replace(/^\/a/, '') },
 }
 
 // https://vite.dev/config/

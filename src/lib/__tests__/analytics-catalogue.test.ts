@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parseCatalogue } from '../../../scripts/catalogue.mjs';
-import generated from '../analytics/catalogue.gen.json';
+import generated from '../analytics/catalogue.gen.json' with { type: 'json' };
 
 describe('analytics allowlist', () => {
   it('matches docs/event-catalogue.md (run `node scripts/catalogue-allowlist.mjs` after editing it)', () => {

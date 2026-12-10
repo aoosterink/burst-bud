@@ -1,4 +1,4 @@
-import catalogue from './catalogue.gen.json';
+import catalogue from './catalogue.gen.json' with { type: 'json' };
 import { LEAK_PATTERNS } from './scrub';
 
 /**

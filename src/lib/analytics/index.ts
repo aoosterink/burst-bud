@@ -98,6 +98,11 @@ function admitFailure(props: Record<string, unknown>): boolean {
 export function beforeSend(cr: CaptureResult | null): CaptureResult | null {
   if (!cr || !gate.send) return null;
   const out = sanitizeEvent({ ...cr, properties: { ...cr.properties, ...common() } }, typeof location !== 'undefined' ? location.origin : undefined);
+  // Dev only: say what the allowlist held back, so a missing catalogue name shows up in the console.
+  if (gate.environment === 'dev') {
+    const dropped = out ? Object.keys(cr.properties ?? {}).filter((k) => !(k in out.properties)) : ['(whole event)'];
+    if (dropped.length) console.debug(`[analytics] ${cr.event}: not in the catalogue, not sent:`, dropped.join(', '));
+  }
   if (!out) return null;
   if (out.event === '$exception' && !admitFailure(out.properties)) return null;
   return out;
@@ -137,8 +142,19 @@ function initPostHog(environment: Environment) {
     mask_personal_data_properties: true,
     capture_performance: { web_vitals: true, network_timing: false, web_vitals_allowed_metrics: ['LCP', 'INP', 'CLS'], web_vitals_attribution: false },
     debug: environment === 'dev',
+    // PostHog drops events from automated browsers as bots. The dev override (and the smoke test,
+    // which runs as dev) needs to see everything; production keeps the filter.
+    opt_out_useragent_filter: environment === 'dev',
     before_send: beforeSend,
   });
+  // Debug mode stores ph_debug in localStorage; the app keeps nothing of PostHog's in the browser.
+  if (environment === 'dev') {
+    try {
+      localStorage.removeItem('ph_debug');
+    } catch {
+      /* storage blocked */
+    }
+  }
 }
 
 /** Writes today's date to burst:last-visit and returns how long ago the previous one was; deletes it when not sending. */
