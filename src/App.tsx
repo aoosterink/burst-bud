@@ -82,6 +82,7 @@ export default function App() {
         }
       } catch (e) {
         console.warn('[burst] boot failed, showing import', e);
+        report(e, { message: 'Starting up failed', fingerprint: 'boot' });
       }
       setPhase('import');
     })();

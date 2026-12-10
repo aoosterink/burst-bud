@@ -1,6 +1,8 @@
 import { buildItems, scanDirectoryHandle, type ScanResult, type ScannedFile } from './scan';
 import { sortByCapture } from './group';
 import type { Shoot } from './store';
+import { withTimeout } from './timeout';
+import { report } from './analytics';
 
 /**
  * Keeps the last opened shoot around so a reload or an accidental Back doesn't lose it.
@@ -39,16 +41,10 @@ function db(): Promise<IDBDatabase> {
   });
 }
 
-/** Rejects when a browser storage call never answers, so boot can't hang on it. */
-export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`${what} timed out after ${ms}ms`)), ms);
-    p.then(
-      (v) => (clearTimeout(t), resolve(v)),
-      (e) => (clearTimeout(t), reject(e)),
-    );
-  });
-}
+/** How long a browser storage call may take before it counts as hanging. */
+const STORAGE_MS = 4000;
+/** Writing one file into the browser's storage: generous, a video can be gigabytes. */
+const WRITE_MS = 120_000;
 
 async function kv<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest): Promise<T> {
   const d = await db();
@@ -61,47 +57,51 @@ async function kv<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
 
 export async function loadSession(): Promise<SavedSession | null> {
   try {
-    return (await withTimeout(kv<SavedSession | undefined>('readonly', (s) => s.get(KEY)), 4000, 'Loading the last session')) ?? null;
+    return (await withTimeout(kv<SavedSession | undefined>('readonly', (s) => s.get(KEY)), STORAGE_MS, 'Loading the last session')) ?? null;
   } catch (e) {
     console.warn('[burst] could not load the last session', e);
+    report(e, { message: 'Loading the last session failed', fingerprint: 'session-load' });
     return null;
   }
 }
 
 export async function saveSession(s: SavedSession) {
   try {
-    await kv('readwrite', (st) => st.put(s, KEY));
+    await withTimeout(kv('readwrite', (st) => st.put(s, KEY)), STORAGE_MS, 'Saving the session');
     navigator.storage?.persist?.().catch(() => {});
     return true;
-  } catch {
+  } catch (e) {
+    report(e, { message: 'Saving the session failed', fingerprint: 'session-save' });
     return false;
   }
 }
 
 async function opfsDir(create: boolean) {
-  const root = await navigator.storage.getDirectory();
-  return root.getDirectoryHandle(OPFS_DIR, { create });
+  const root = await withTimeout(navigator.storage.getDirectory(), STORAGE_MS, 'Opening the browser storage');
+  return withTimeout(root.getDirectoryHandle(OPFS_DIR, { create }), STORAGE_MS, 'Opening the local copy');
 }
 
 /** Copy files into OPFS. Resolves false when the browser can't (no OPFS or quota). */
 export async function copyToLocal(files: ScannedFile[], onProgress?: (done: number, total: number) => void) {
   try {
-    const root = await navigator.storage.getDirectory();
-    await root.removeEntry(OPFS_DIR, { recursive: true }).catch(() => {});
+    const root = await withTimeout(navigator.storage.getDirectory(), STORAGE_MS, 'Opening the browser storage');
+    await withTimeout(root.removeEntry(OPFS_DIR, { recursive: true }), WRITE_MS, 'Clearing the last local copy').catch(() => {});
     const base = await opfsDir(true);
     let done = 0;
     for (const f of files) {
       const parts = f.path.split('/');
       let dir = base;
-      for (const p of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(p, { create: true });
-      const fh = await dir.getFileHandle(parts[parts.length - 1], { create: true });
-      const w = await fh.createWritable();
-      await w.write(f.file);
-      await w.close();
+      for (const p of parts.slice(0, -1)) dir = await withTimeout(dir.getDirectoryHandle(p, { create: true }), STORAGE_MS, 'Making a folder in the local copy');
+      const fh = await withTimeout(dir.getFileHandle(parts[parts.length - 1], { create: true }), STORAGE_MS, 'Making a file in the local copy');
+      const w = await withTimeout(fh.createWritable(), STORAGE_MS, 'Opening a file in the local copy');
+      await withTimeout(w.write(f.file), WRITE_MS, 'Writing a file in the local copy');
+      await withTimeout(w.close(), WRITE_MS, 'Closing a file in the local copy');
       onProgress?.(++done, files.length);
     }
     return true;
-  } catch {
+  } catch (e) {
+    // Usually QuotaExceededError (no room) or a browser without OPFS.
+    report(e, { message: 'Making the local copy failed', fingerprint: 'local-copy' });
     return false;
   }
 }
@@ -126,11 +126,12 @@ type PermHandle = FileSystemDirectoryHandle & {
 export async function handlePermission(h: FileSystemDirectoryHandle, request = false): Promise<PermissionState> {
   const ph = h as PermHandle;
   try {
-    const q = await withTimeout(ph.queryPermission({ mode: 'read' }), 4000, 'Checking folder permission');
+    const q = await withTimeout(ph.queryPermission({ mode: 'read' }), STORAGE_MS, 'Checking folder permission');
     if (q === 'granted' || !request) return q;
     return await ph.requestPermission({ mode: 'read' });
   } catch (e) {
     console.warn('[burst] folder permission check failed', e);
+    report(e, { message: 'Checking the folder permission failed', fingerprint: 'folder-permission' });
     return 'denied';
   }
 }

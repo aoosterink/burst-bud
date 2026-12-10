@@ -7,6 +7,7 @@ import { isTimeout } from '../timeout';
 import { browserPrivacySignal, computeGate, devOverride, type Environment, type Gate } from './gates';
 import { currentInput, installInputTracker, type Input } from './input';
 import { daysBucket, localDate, round2, roundCounts, type DaysBucket } from './round';
+import { drainReports } from './later';
 import { sanitizeEvent } from './sanitize';
 import { ActionSummary, type SeekMethod, type VisitEnd } from './summary';
 
@@ -221,6 +222,8 @@ export function initAnalytics() {
     } else if (!next.send && was) lastVisit(false);
   });
   installCrashListeners();
+  // Failures from settings.ts, reported before this module was ready.
+  drainReports((err, o) => report(err, o));
   setInterval(() => flushSummary(), SUMMARY_EVERY_MS);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flushSummary(true));
   window.addEventListener('pagehide', () => {

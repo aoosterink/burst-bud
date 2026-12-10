@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer } from 'react';
+import { report } from './analytics';
 import { buildGroups } from './group';
 import { setRotations } from './images';
 import type { Rotation } from './rotate';
@@ -154,7 +155,8 @@ function readSaved(shoot: Shoot): Saved {
       cursor: parsed.cursor && typeof parsed.cursor === 'object' ? parsed.cursor : {},
       undo: Array.isArray(parsed.undo) ? parsed.undo : [],
     };
-  } catch {
+  } catch (e) {
+    report(e, { message: 'Reading the labels failed', fingerprint: 'storage:labels-read' });
     return empty;
   }
 }
@@ -183,8 +185,9 @@ export function useReview(shoot: Shoot | null, initialGapMs?: number) {
       try {
         const { status, rotation, gapMs, focusGroupId, cursor, undo } = state;
         localStorage.setItem(storageKey(shoot), JSON.stringify({ status, rotation, gapMs, focusGroupId, cursor, undo }));
-      } catch {
-        /* storage unavailable or full: labels just won't survive a reload */
+      } catch (e) {
+        // Storage unavailable or full: labels just won't survive a reload.
+        report(e, { message: 'Saving the labels failed', fingerprint: 'storage:labels-write' });
       }
     };
     const t = setTimeout(save, 250);

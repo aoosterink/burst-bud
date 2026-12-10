@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
+import { reportLater } from './analytics/later';
 
 /**
  * Light / dark mode. The choice ('system' follows the OS) lives in localStorage; the resolved theme is
@@ -16,7 +17,8 @@ function readPref(): ThemePref {
   try {
     const v = localStorage.getItem(THEME_KEY);
     return v === 'light' || v === 'dark' ? v : 'system';
-  } catch {
+  } catch (e) {
+    reportLater(e, { message: 'Reading the theme failed', fingerprint: 'storage:theme-read' });
     return 'system';
   }
 }
@@ -46,8 +48,9 @@ export function setThemePref(next: ThemePref) {
   try {
     if (next === 'system') localStorage.removeItem(THEME_KEY);
     else localStorage.setItem(THEME_KEY, next);
-  } catch {
-    /* storage blocked: the choice lasts for this visit */
+  } catch (e) {
+    // Storage blocked: the choice lasts for this visit.
+    reportLater(e, { message: 'Saving the theme failed', fingerprint: 'storage:theme-write' });
   }
   apply();
 }

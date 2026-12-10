@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { reportLater } from './analytics/later';
 
 /**
  * The viewer's own settings, kept in this browser (localStorage), not per shoot.
@@ -34,7 +35,8 @@ function read(): Settings {
       };
     }
     return { ...DEFAULTS, sound: localStorage.getItem(OLD_MUTED_KEY) !== '1' };
-  } catch {
+  } catch (e) {
+    reportLater(e, { message: 'Reading the settings failed', fingerprint: 'storage:settings-read' });
     return DEFAULTS;
   }
 }
@@ -50,8 +52,9 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
   try {
     localStorage.setItem(KEY, JSON.stringify(settings));
     localStorage.removeItem(OLD_MUTED_KEY);
-  } catch {
-    /* storage blocked: the choice lasts for this visit */
+  } catch (e) {
+    // Storage blocked: the choice lasts for this visit.
+    reportLater(e, { message: 'Saving the settings failed', fingerprint: 'storage:settings-write' });
   }
   listeners.forEach((l) => l());
 }

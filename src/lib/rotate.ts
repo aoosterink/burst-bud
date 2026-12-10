@@ -46,7 +46,8 @@ export async function rotateFile(file: File, rot: Rotation): Promise<{ file: Fil
     const out = new File(parts, file.name, { type: file.type, lastModified: file.lastModified });
     return { file: out, outcome: f === 'webp' || f === 'mkv' ? 'tagged' : 'rotated' };
   } catch (e) {
-    console.warn(`[burst] could not rotate ${file.name}`, e);
+    // Never the file name: it would end up in shared console logs and bug reports.
+    console.warn(`[burst] could not rotate a ${f} file`, e);
     return { file, outcome: 'unchanged' };
   }
 }

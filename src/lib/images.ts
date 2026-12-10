@@ -1,4 +1,5 @@
 import exifr from 'exifr';
+import { decodeFailed, extOf } from './analytics';
 import type { MediaItem } from './types';
 import { rotateItemFile, rotateSupport, type Rotation } from './rotate';
 
@@ -115,13 +116,25 @@ async function decodeFile(file: Blob, size: { resizeWidth?: number; resizeHeight
     // RAW, or HEIC in a browser that can't decode it: use the preview embedded in EXIF.
     try {
       const buf = await exifr.thumbnail(file);
-      if (!buf) return null;
+      if (!buf) {
+        countDecodeFailure(file);
+        return null;
+      }
       const blob = new Blob([buf as BlobPart], { type: 'image/jpeg' });
       return await createImageBitmap(blob, { imageOrientation: 'from-image' });
     } catch {
+      countDecodeFailure(file);
       return null;
     }
   }
+}
+
+/** A file that won't decode at all: counted once per file in the Action summary (a skipped file, not a Failure). */
+const undecodable = new WeakSet<Blob>();
+function countDecodeFailure(file: Blob) {
+  if (undecodable.has(file)) return;
+  undecodable.add(file);
+  decodeFailed(file instanceof File ? extOf(file.name) : 'other');
 }
 
 function turnBitmap(bmp: ImageBitmap, rot: Rotation): ImageBitmap {
