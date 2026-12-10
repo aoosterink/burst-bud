@@ -312,17 +312,16 @@ export function ImportScreen({ onOpen, resume }: Props) {
           </li>
           <li>
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="2" y="3" width="12" height="8" rx="1.2" />
-              <path d="M5.5 13.5h5M8 11v2.5" />
+              <rect x="3" y="7" width="10" height="7.2" rx="1.4" />
+              <path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" />
+              <path d="M8 10v1.6" />
             </svg>
             <span>
               Runs entirely in your browser, your files are never uploaded.
-              <br />
               <button className="trust-link" onClick={openPrivacy}>
-                I collect anonymous stats to help me improve the product ↗
+                I collect anonymous stats to improve the product ↗
               </button>
-              .{' '}
-              <a href={SOURCE_URL} target="_blank" rel="noreferrer" onClick={() => act('source_link', 'import')}>
+              <a className="trust-link" href={SOURCE_URL} target="_blank" rel="noreferrer" onClick={() => act('source_link', 'import')}>
                 View the source code to exercise skepticism ↗
               </a>
             </span>
