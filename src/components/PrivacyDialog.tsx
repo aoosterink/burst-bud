@@ -92,7 +92,11 @@ function PrivacyDialog({ onClose }: { onClose: () => void }) {
 
         <h3>The legal bits</h3>
         <p>
-          I'm Alec, and I build Burst Bud in my spare time. I'm responsible for these stats: <a href="mailto:support@rappoklappo.com">support@rappoklappo.com</a>. The legal
+          I'm{' '}
+          <a href="https://www.linkedin.com/in/alec-oosterink/" target="_blank" rel="noreferrer">
+            Alec
+          </a>
+          , and I build Burst Bud in my spare time. I'm responsible for these stats: <a href="mailto:support@rappoklappo.com">support@rappoklappo.com</a>. The legal
           basis is legitimate interest: making the app better. No automated decisions, no profiling. PostHog and Vercel are US companies; data that crosses over is
           covered by the EU–US Data Privacy Framework.
         </p>

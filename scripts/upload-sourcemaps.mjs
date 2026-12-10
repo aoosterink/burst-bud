@@ -3,7 +3,7 @@
 //
 // Runs only when HOG_PERSONAL_API_KEY and HOG_PROJECT_ID are set (Vercel env vars); without them
 // the build skips it. When they are set, a failed upload fails the build: a version without
-// readable errors shouldn't ship. The maps stay public next to the JS either way.
+// readable errors shouldn't ship. Vercel doesn't serve the .map files publicly (they return 403).
 import { execFileSync } from 'node:child_process';
 
 const { HOG_PERSONAL_API_KEY, HOG_PROJECT_ID } = process.env;
