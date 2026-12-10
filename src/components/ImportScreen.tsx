@@ -40,6 +40,11 @@ interface Loaded {
   items: MediaItem[]; // all items, sorted
 }
 
+// What the person sees when reading a folder fails. The browser's own message is technical and can
+// hold file names, so it's never shown or sent.
+const SCAN_FAILED = 'Couldn’t read that folder. Try again, or drag the folder onto this page instead.';
+const PICKER_FAILED = 'The folder dialog didn’t work. Drag the folder onto this page instead.';
+
 const subfolderCount = (items: MediaItem[]) => new Set(items.map((i) => i.folder).filter(Boolean)).size;
 
 export function ImportScreen({ onOpen, resume }: Props) {
@@ -118,7 +123,7 @@ export function ImportScreen({ onOpen, resume }: Props) {
       await ingest(scanLoose(looseFiles));
     } catch (err) {
       report(err, { message: 'Scanning a dropped folder failed', fingerprint: 'scan:drop' });
-      setError(String((err as Error)?.message ?? err));
+      setError(SCAN_FAILED);
       setProgress(null);
     }
   }
@@ -151,7 +156,7 @@ export function ImportScreen({ onOpen, resume }: Props) {
         setError('Your browser didn’t open the folder dialog. Drag the folder onto this page instead, or open Burst Bud in a new tab without browser-automation extensions attached.');
       } else if (name !== 'AbortError') {
         report(e, { message: 'The folder picker failed', fingerprint: 'picker-error' });
-        setError(String((e as Error)?.message ?? e));
+        setError(PICKER_FAILED);
       }
       return;
     }
@@ -162,7 +167,7 @@ export function ImportScreen({ onOpen, resume }: Props) {
       await ingest(scan, handle);
     } catch (e) {
       report(e, { message: 'Scanning a picked folder failed', fingerprint: 'scan:picker' });
-      setError(String((e as Error)?.message ?? e));
+      setError(SCAN_FAILED);
       setProgress(null);
     }
   }
@@ -294,7 +299,7 @@ export function ImportScreen({ onOpen, resume }: Props) {
                 await ingest(scanFileList(e.target.files, true));
               } catch (err) {
                 report(err, { message: 'Scanning an uploaded folder failed', fingerprint: 'scan:upload' });
-                setError(String((err as Error)?.message ?? err));
+                setError(SCAN_FAILED);
                 setProgress(null);
               }
               e.target.value = '';
